@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildPosterArgs, buildRenditionArgs } from './ffmpeg-args.js';
 import { selectLadder } from './ladder.js';
 import { buildMasterPlaylist } from './master-playlist.js';
 import { probe } from './probe.js';
-import { srtToVtt } from './srt-to-vtt.js';
+import { normalizeVtt, srtToVtt } from './srt-to-vtt.js';
+import { parseSubsArg } from './subs-arg.js';
 
 const OUT_ROOT = resolve(import.meta.dirname, '..', 'out').replaceAll('\\', '/');
 
@@ -46,6 +47,12 @@ async function main(): Promise<void> {
   }
   if (!/^[a-z0-9-]+$/.test(slug)) fail('slug deve conter apenas a-z, 0-9 e hífen');
 
+  const subs = (values.subs ?? []).map((spec) => {
+    const sub = parseSubsArg(spec);
+    if (!existsSync(sub.path)) fail(`arquivo de legenda não encontrado: '${sub.path}'`);
+    return sub;
+  });
+
   requireBinary('ffmpeg');
   requireBinary('ffprobe');
 
@@ -67,13 +74,9 @@ async function main(): Promise<void> {
     'poster',
   );
 
-  for (const spec of values.subs ?? []) {
-    const eq = spec.indexOf('=');
-    if (eq < 1) fail(`--subs inválido: '${spec}' (use <lang>=<arquivo>)`);
-    const lang = spec.slice(0, eq);
-    const file = spec.slice(eq + 1);
-    const text = readFileSync(file, 'utf8');
-    const vtt = extname(file).toLowerCase() === '.vtt' ? text : srtToVtt(text);
+  for (const { lang, path } of subs) {
+    const text = readFileSync(path, 'utf8');
+    const vtt = extname(path).toLowerCase() === '.vtt' ? normalizeVtt(text) : srtToVtt(text);
     mkdirSync(`${catalogDir}/subs`, { recursive: true });
     writeFileSync(`${catalogDir}/subs/${lang}.vtt`, vtt);
   }

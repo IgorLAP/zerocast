@@ -14,6 +14,8 @@ describe('buildRenditionArgs', () => {
       ['-bufsize', '4200k'],
       ['-vf', 'scale=1280:-2'],
       ['-hls_time', '6'],
+      ['-start_number', '1'],
+      ['-pix_fmt', 'yuv420p'],
       ['-hls_segment_type', 'fmp4'],
       ['-hls_fmp4_init_filename', 'init.mp4'],
       ['-hls_segment_filename', 'out/catalog/x/720p/seg_%05d.m4s'],
@@ -23,6 +25,12 @@ describe('buildRenditionArgs', () => {
       expect(i, flag).toBeGreaterThanOrEqual(0);
       expect(args[i + 1]).toBe(value);
     }
+  });
+
+  it('seleciona streams de forma determinística e ignora legendas', () => {
+    const maps = args.flatMap((a, i) => (a === '-map' ? [args[i + 1]] : []));
+    expect(maps).toEqual(['0:v:0', '0:a:0?']);
+    expect(args).toContain('-sn');
   });
 
   it('termina no index.m3u8 da qualidade', () => {
