@@ -29,3 +29,32 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm nx affected -t lint typecheck test build
+        env:
+          # Placeholder: o prerender exige a variável; o valor real é configurado na Vercel.
+          NEXT_PUBLIC_MEDIA_BASE_URL: https://media.example.com
+
+  e2e:
+    needs: main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Cache do binário do Cypress
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - run: pnpm exec cypress install
+
+      # Builda o web com NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 e serve a fixture de mídia.
+      - run: pnpm nx e2e web-e2e
