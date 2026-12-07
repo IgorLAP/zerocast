@@ -203,6 +203,41 @@ describe('VideoPlayer', () => {
     Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
   });
 
+  it('f: sem requestFullscreen usa webkitEnterFullscreen; sem nada, não quebra', () => {
+    const { player, video } = renderPlayer();
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    Object.defineProperty(video, 'requestFullscreen', { configurable: true, value: undefined });
+    const webkit = vi.fn();
+    Object.defineProperty(video, 'webkitEnterFullscreen', { configurable: true, value: webkit });
+    fireEvent.keyDown(player, { key: 'f' });
+    expect(webkit).toHaveBeenCalled();
+    Object.defineProperty(video, 'webkitEnterFullscreen', { configurable: true, value: undefined });
+    expect(() => fireEvent.keyDown(player, { key: 'f' })).not.toThrow();
+  });
+
+  it('f: rejeição da tela cheia é ignorada', async () => {
+    const { player, video } = renderPlayer();
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    video.requestFullscreen = vi.fn(() => Promise.reject(new Error('negado')));
+    fireEvent.keyDown(player, { key: 'f' });
+    await Promise.resolve();
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: video });
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true,
+      value: vi.fn(() => Promise.reject(new Error('negado'))),
+    });
+    fireEvent.keyDown(player, { key: 'f' });
+    await Promise.resolve();
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+  });
+
+  it('o contêiner é uma região com nome acessível e atalhos declarados', () => {
+    renderPlayer();
+    const region = screen.getByRole('region', { name: 'Player: Sintel' });
+    expect(region).toBe(screen.getByTestId('player'));
+    expect(region.getAttribute('aria-keyshortcuts')).toBe('Space k ArrowLeft ArrowRight m f c');
+  });
+
   it('c alterna a legenda padrão entre showing e hidden', () => {
     const { player } = renderPlayer();
     fireEvent.keyDown(player, { key: 'c' });

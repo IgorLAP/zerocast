@@ -20,6 +20,19 @@ interface Props {
 
 const SEEK_SECONDS = 5;
 
+type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+
+// iOS/iPadOS Safari não tem requestFullscreen em <video>; usa webkitEnterFullscreen quando existir.
+function toggleFullscreen(video: HTMLVideoElement) {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => undefined);
+  } else if (typeof video.requestFullscreen === 'function') {
+    void video.requestFullscreen().catch(() => undefined);
+  } else {
+    (video as IosVideo).webkitEnterFullscreen?.();
+  }
+}
+
 export function VideoPlayer({ src, poster, title, subtitles }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const defaultTrackRef = useRef<HTMLTrackElement | null>(null);
@@ -50,8 +63,7 @@ export function VideoPlayer({ src, poster, title, subtitles }: Props) {
         break;
       case 'f':
       case 'F':
-        if (document.fullscreenElement) void document.exitFullscreen();
-        else void video.requestFullscreen();
+        toggleFullscreen(video);
         break;
       case 'c':
       case 'C': {
@@ -66,7 +78,15 @@ export function VideoPlayer({ src, poster, title, subtitles }: Props) {
   }
 
   return (
-    <div className="player" data-testid="player" tabIndex={0} onKeyDown={handleKeyDown}>
+    <div
+      className="player"
+      data-testid="player"
+      role="region"
+      aria-label={`Player: ${title}`}
+      aria-keyshortcuts="Space k ArrowLeft ArrowRight m f c"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+    >
       <video
         ref={videoRef}
         controls

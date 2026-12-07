@@ -135,6 +135,40 @@ describe('useHls', () => {
     expect(mock.instances).toHaveLength(0);
   });
 
+  it('nativo: erro do vídeo vira network (códigos 2 e 4) ou media (outros)', () => {
+    mock.FakeHls.isSupported.mockReturnValue(false);
+    const video = document.createElement('video');
+    video.canPlayType = vi.fn((): CanPlayTypeResult => 'maybe');
+    const ref = { current: video } as RefObject<HTMLVideoElement | null>;
+    const { result } = renderHook(() => useHls(ref, 'https://m.ex/a.m3u8'));
+    const fail = (code: number) => {
+      Object.defineProperty(video, 'error', { configurable: true, value: { code } });
+      act(() => {
+        video.dispatchEvent(new Event('error'));
+      });
+    };
+    fail(4);
+    expect(result.current.error?.kind).toBe('network');
+    fail(2);
+    expect(result.current.error?.kind).toBe('network');
+    fail(3);
+    expect(result.current.error?.kind).toBe('media');
+  });
+
+  it('nativo: unmount remove o listener e o src', () => {
+    mock.FakeHls.isSupported.mockReturnValue(false);
+    const video = document.createElement('video');
+    video.canPlayType = vi.fn((): CanPlayTypeResult => 'maybe');
+    video.load = vi.fn();
+    const remove = vi.spyOn(video, 'removeEventListener');
+    const ref = { current: video } as RefObject<HTMLVideoElement | null>;
+    const { unmount } = renderHook(() => useHls(ref, 'https://m.ex/a.m3u8'));
+    unmount();
+    expect(remove).toHaveBeenCalledWith('error', expect.any(Function));
+    expect(video.hasAttribute('src')).toBe(false);
+    expect(video.load).toHaveBeenCalled();
+  });
+
   it('sem suporte algum: erro unsupported', () => {
     mock.FakeHls.isSupported.mockReturnValue(false);
     const video = document.createElement('video');

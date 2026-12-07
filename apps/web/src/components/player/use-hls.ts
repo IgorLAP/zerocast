@@ -70,10 +70,20 @@ export function useHls(video: RefObject<HTMLVideoElement | null>, src: string) {
     }
 
     if (element.canPlayType(NATIVE_HLS_TYPE)) {
+      const onError = () => {
+        const code = element.error?.code;
+        // 404 no manifesto aparece como MEDIA_ERR_SRC_NOT_SUPPORTED (4).
+        setError(toError(code === 2 || code === 4 ? 'network' : 'media'));
+      };
+      element.addEventListener('error', onError);
       element.src = src;
-    } else {
-      setError(toError('unsupported'));
+      return () => {
+        element.removeEventListener('error', onError);
+        element.removeAttribute('src');
+        element.load();
+      };
     }
+    setError(toError('unsupported'));
     return undefined;
   }, [video, src]);
 
