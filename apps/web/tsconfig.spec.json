@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.cache/tsc/web.spec.tsbuildinfo"
+  },
+  "include": ["vitest.config.ts", "../../vitest.shared.ts"]
+}
