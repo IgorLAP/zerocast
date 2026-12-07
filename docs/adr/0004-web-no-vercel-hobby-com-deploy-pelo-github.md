@@ -8,10 +8,10 @@ O site Next.js é estático em sua maior parte (catálogo e páginas de filme ge
 
 ## Decisão
 
-- Projeto `zerocast-web` no plano Hobby, conectado ao repositório GitHub, com **root directory `apps/web`**.
+- Projeto `zerocast-web` no plano Hobby, conectado ao repositório GitHub, com **root directory `apps/web`** e build command `pnpm nx build web` definido em `apps/web/vercel.json` (as libs do monorepo precisam ser compiladas antes do `next build`).
 - Variável `NEXT_PUBLIC_MEDIA_BASE_URL=https://media.<dominio>` (sem barra final). Ela é exigida em build e em runtime; sem ela o build falha, em vez de gerar um site com URLs quebradas.
-- Cada push na `main` publica em produção; branches e PRs geram previews.
-- O domínio `<dominio>` e o `www` apontam para a Vercel por DNS do Cloudflare em modo *DNS only* (exigência da Vercel); `www` redireciona com 301 para o apex, para existir uma única origem do site.
+- Cada push na `main` publica em produção; branches e PRs geram previews (a regra de hotlink do WAF permite o `Referer` `https://zerocast...vercel.app/`, então a mídia toca nos previews).
+- O domínio `<dominio>` e o `www` apontam para a Vercel por DNS do Cloudflare em modo *DNS only* (exigência da Vercel); `www` redireciona com 308 (feito pela própria Vercel) para o apex, para existir uma única origem do site.
 - O CI do GitHub Actions continua sendo o portão de qualidade (lint, typecheck, test, build, e2e).
 
 ## Consequências

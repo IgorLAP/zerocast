@@ -6,7 +6,7 @@ Streaming de vídeo com entrega adaptativa, conversão assíncrona e custo de in
 
 Projeto de portfólio: HLS com bitrate adaptativo (360p a 1080p), monorepo Nx com pnpm e TypeScript strict. Na fase 1, o site público toca três filmes de licença livre da Blender Foundation (Big Buck Bunny, Sintel e Tears of Steel) servidos do Cloudflare R2 atrás do cache do Cloudflare. O desenho completo está em [docs/superpowers/specs/2026-12-07-zerocast-design.md](docs/superpowers/specs/2026-12-07-zerocast-design.md).
 
-Site: em breve (aguardando domínio)
+Site: https://zerocast.dev
 
 ## Como a entrega funciona
 

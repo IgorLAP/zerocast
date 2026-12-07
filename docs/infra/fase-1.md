@@ -8,14 +8,14 @@ Resumo do que já está pronto e do que falta:
 
 | Passo | Quem | Estado |
 |---|---|---|
-| 1. Domínio e Cloudflare | Igor | pendente |
-| 2. R2, bucket, CORS, cache, WAF, token | Igor | pendente |
+| 1. Domínio e Cloudflare | Igor | feito |
+| 2. R2, bucket, CORS, cache, WAF, token | Igor | feito |
 | 3. Download dos filmes e legendas | automático | feito (seção 1 abaixo) |
 | 4. Conversão para HLS | automático | feito (seção 2 abaixo) |
-| 5. Envio ao R2 | Igor | pendente |
-| 6. Verificação de cache e cabeçalhos | Igor | pendente |
-| 7. Vercel | Igor | pendente |
-| 8. Linha de base de uso do R2 | Igor | pendente |
+| 5. Envio ao R2 | Igor | feito |
+| 6. Verificação de cache e cabeçalhos | Igor | feito |
+| 7. Vercel | Igor | feito |
+| 8. Linha de base de uso do R2 | Igor | feito (linha de base do envio; confirmar no painel) |
 
 ---
 
@@ -79,11 +79,8 @@ Observação: o master oficial do Big Buck Bunny dura 634,6 s (o valor 596 usado
 4. No registrador, troque os servidores de nomes (nameservers) pelos dois que o Cloudflare indicar.
 5. Aguarde o status do domínio ficar **Active** no Cloudflare (pode levar de minutos a algumas horas).
 6. Em **SSL/TLS**, deixe o modo em **Full (strict)**. Como os registros da Vercel ficam em *DNS only* (proxy desligado), esse modo na prática só importa para `media.<dominio>`, que passa pelo proxy do Cloudflare.
-7. Crie o redirecionamento do `www` para o domínio sem `www` (uma origem só para o site). Em **Rules → Redirect Rules → Create rule**:
-   - Nome: `www para apex`.
-   - Quando: **Hostname equals** `www.<dominio>`.
-   - Então: **Dynamic**, expressão `concat("https://<dominio>", http.request.uri.path)`, código **301**, marque **Preserve query string**.
-   - Para o redirecionamento funcionar, o registro DNS do `www` precisa existir (será criado no passo 7; enquanto isso pode ser um registro de teste). Se o `www` ficar em modo *DNS only* (exigência da Vercel), a regra do Cloudflare não é executada e o redirecionamento passa a ser feito pela própria Vercel (veja o passo 7, item sobre `www`).
+
+O redirecionamento de `www.<dominio>` para `<dominio>` não é feito no Cloudflare: como os registros da Vercel ficam em *DNS only*, o tráfego não passa pelo proxy e uma Redirect Rule do Cloudflare nunca seria executada. Quem faz o redirecionamento (308) é a Vercel; veja o passo 7.
 
 ### Passo 2. R2, bucket, domínio, CORS, cache, WAF e token
 
@@ -124,7 +121,7 @@ Por que `*`: o catálogo é público, sem credenciais, e uma origem específica 
 3. Quando: **Hostname equals** `media.<dominio>` (expressão: `(http.host eq "media.<dominio>")`).
 4. Então:
    - **Cache eligibility**: **Eligible for cache**.
-   - **Edge TTL**: **Use cache-control header if present** (se não houver o cabeçalho, use o TTL padrão do Cloudflare).
+   - **Edge TTL**: **Use cache-control header if present, bypass cache if not**. Objetos sem `Cache-Control` (por exemplo, uma resposta 404) não entram no cache, e só o que a ferramenta de envio marcou com o cabeçalho é cacheado.
    - **Browser TTL**: **Respect origin**.
 5. **Deploy**.
 
@@ -136,13 +133,13 @@ Em **Security → WAF → Custom rules → Create rule** (o plano Free inclui al
 2. Expressão (clique em **Edit expression** e cole, trocando `<dominio>`):
 
 ```
-(http.host eq "media.<dominio>" and len(http.referer) > 0 and not (http.referer eq "https://<dominio>" or starts_with(http.referer, "https://<dominio>/") or starts_with(http.referer, "https://www.<dominio>/") or starts_with(http.referer, "http://localhost:")))
+(http.host eq "media.<dominio>" and len(http.referer) > 0 and not (http.referer eq "https://<dominio>" or starts_with(http.referer, "https://<dominio>/") or starts_with(http.referer, "https://www.<dominio>/") or starts_with(http.referer, "http://localhost:") or (starts_with(http.referer, "https://zerocast") and contains(http.referer, ".vercel.app/"))))
 ```
 
 3. Ação: **Block**.
 4. **Deploy**.
 
-Efeito: requisições com `Referer` preenchido que não seja exatamente `https://<dominio>`, nem comece com `https://<dominio>/`, `https://www.<dominio>/` ou `http://localhost:` recebem 403. Usamos igualdade e prefixo (e não `contains`) para que `https://localhost.evil.com` ou `https://evil.com/?https://<dominio>/` não passem, e para aceitar o `Referer` exato `https://<dominio>` sem barra. `Referer` vazio continua permitido (players nativos e `curl`).
+Efeito: requisições com `Referer` preenchido que não seja exatamente `https://<dominio>`, nem comece com `https://<dominio>/`, `https://www.<dominio>/` ou `http://localhost:`, nem seja de um preview da Vercel (`https://zerocast...vercel.app/`) recebem 403. A última cláusula mantém os deploys de preview (branches e PRs) com a mídia tocando. A regra é um controle brando, baseado em `Referer` (que pode ser forjado), coerente com o [ADR 0003](../adr/0003-r2-com-cache-e-master-em-prefixo-proprio.md). Usamos igualdade e prefixo (e não `contains`) para que `https://localhost.evil.com` ou `https://evil.com/?https://<dominio>/` não passem, e para aceitar o `Referer` exato `https://<dominio>` sem barra. `Referer` vazio continua permitido (players nativos e `curl`).
 
 #### 2.6 Token da API do R2
 
@@ -181,9 +178,9 @@ O `master.m3u8` é enviado por último. Cada objeto sobe com `Content-Type` e `C
 
 3. Confirme no painel do R2 que os prefixos `m/<slug>/` e `catalog/<slug>/` existem.
 
-#### Se o primeiro envio ao R2 falhar com erro de checksum/assinatura
+#### Solução de problemas: erro de checksum/assinatura no envio
 
-Versões recentes do SDK da AWS para JavaScript (`@aws-sdk/client-s3`) passaram a adicionar checksums por padrão, e o R2 pode rejeitar o envio com erros do tipo de checksum inválido, `x-amz-checksum` não suportado ou `SignatureDoesNotMatch`. A correção conhecida é criar o `S3Client` desativando o cálculo automático de checksum, em `tools/media/src/upload.ts`:
+O envio real funcionou sem esse ajuste (o `upload.ts` não precisou ser alterado). Fica registrado apenas como solução de problemas. Versões recentes do SDK da AWS para JavaScript (`@aws-sdk/client-s3`) passaram a adicionar checksums por padrão, e o R2 pode rejeitar o envio com erros do tipo de checksum inválido, `x-amz-checksum` não suportado ou `SignatureDoesNotMatch`. A correção conhecida é criar o `S3Client` desativando o cálculo automático de checksum, em `tools/media/src/upload.ts`:
 
 ```ts
 const client = new S3Client({
@@ -195,42 +192,42 @@ const client = new S3Client({
 });
 ```
 
-Isso não foi aplicado antecipadamente (o `upload.ts` não foi alterado nesta task); só aplique se o erro aparecer, e confira de novo com `--dry-run` e com um envio de um filme.
+O ajuste não foi aplicado, porque o envio teve sucesso. Se o erro aparecer em outra máquina ou versão do SDK, aplique-o e confira de novo com `--dry-run` e com o envio de um filme.
 
 ### Passo 6. Verificar cache e cabeçalhos
 
-Rode no Git Bash, trocando `<dominio>`. Todos devem dar o resultado indicado.
+Rode no Git Bash, trocando `<dominio>`. Todos devem dar o resultado indicado. Os comandos usam GET e imprimem só os cabeçalhos (`-D -`, descartando o corpo), e não `curl -I`: o Cloudflare mostra requisições HEAD com `cf-cache-status: DYNAMIC`, o que atrapalha a leitura de HIT/MISS.
 
 1. **Segmento em cache** (rode duas vezes; a segunda resposta deve ter `cf-cache-status: HIT` e `cache-control: public, max-age=31536000, immutable`):
 
 ```bash
-curl -sI https://media.<dominio>/catalog/sintel/720p/seg_00001.m4s
-curl -sI https://media.<dominio>/catalog/sintel/720p/seg_00001.m4s
+curl -s -o /dev/null -D - https://media.<dominio>/catalog/sintel/720p/seg_00001.m4s
+curl -s -o /dev/null -D - https://media.<dominio>/catalog/sintel/720p/seg_00001.m4s
 ```
 
 2. **Manifesto** (deve ter `cache-control: public, max-age=60` e `content-type: application/vnd.apple.mpegurl`):
 
 ```bash
-curl -sI https://media.<dominio>/m/sintel/master.m3u8
+curl -s -o /dev/null -D - https://media.<dominio>/m/sintel/master.m3u8
 ```
 
 3. **CORS depois do cache** (rode o item 2 primeiro, sem `Origin`; depois estes dois devem mostrar `access-control-allow-origin: *`, o que prova que o cache não "grudou" um cabeçalho errado):
 
 ```bash
-curl -sI -H "Origin: https://<dominio>" https://media.<dominio>/m/sintel/master.m3u8
-curl -sI -H "Origin: http://localhost:3000" https://media.<dominio>/m/sintel/master.m3u8
+curl -s -o /dev/null -D - -H "Origin: https://<dominio>" https://media.<dominio>/m/sintel/master.m3u8
+curl -s -o /dev/null -D - -H "Origin: http://localhost:3000" https://media.<dominio>/m/sintel/master.m3u8
 ```
 
 4. **Hotlink bloqueado** (deve responder `403`):
 
 ```bash
-curl -sI -H "Referer: https://exemplo.com/" https://media.<dominio>/catalog/sintel/poster.jpg
+curl -s -o /dev/null -D - -H "Referer: https://exemplo.com/" https://media.<dominio>/catalog/sintel/poster.jpg
 ```
 
 5. **Hotlink permitido para o próprio site** (deve responder `200`; as requisições do site passam):
 
 ```bash
-curl -sI -H "Referer: https://<dominio>/" https://media.<dominio>/catalog/sintel/poster.jpg
+curl -s -o /dev/null -D - -H "Referer: https://<dominio>/" https://media.<dominio>/catalog/sintel/poster.jpg
 ```
 
 6. Se algo falhar: confira a Cache Rule (passo 2.4), os `Cache-Control` dos objetos (a ferramenta os grava no envio) e a regra de WAF (passo 2.5). Depois de mudar uma regra, aguarde um minuto e, se preciso, use **Caching → Configuration → Purge Cache** (Purge Everything) antes de repetir.
@@ -243,13 +240,14 @@ curl -sI -H "Referer: https://<dominio>/" https://media.<dominio>/catalog/sintel
    - **Project Name**: `zerocast-web`.
    - **Root Directory**: `apps/web`.
    - **Framework Preset**: Next.js (detectado automaticamente).
+   - **Build Command**: não altere. Ele vem de `apps/web/vercel.json` (`pnpm nx build web`), que compila antes as libs do monorepo; um `next build` puro falha num checkout limpo por não achar `@zerocast/catalog`. A saída continua sendo o `.next` padrão de `apps/web`.
    - **Environment Variables**: `NEXT_PUBLIC_MEDIA_BASE_URL` = `https://media.<dominio>` (sem barra final), para Production, Preview e Development.
 4. **Deploy**. A partir daí, cada push na `main` publica automaticamente.
 5. Em **Settings → Domains**, adicione `<dominio>` e `www.<dominio>`. A Vercel mostra os registros DNS necessários.
 6. No Cloudflare, em **DNS → Records**, crie os registros que a Vercel pedir (normalmente um `A` para o apex e um `CNAME` para `www`) e deixe os dois em **DNS only** (nuvem cinza), conforme exigido pela Vercel. O `media` continua em *Proxied*.
-7. `www`: na Vercel, configure `www.<dominio>` para **redirecionar (301) para `<dominio>`** (opção Redirect to na lista de domínios), de modo que o site tenha uma origem só. Como o registro está em *DNS only*, é a Vercel (e não a Redirect Rule do Cloudflare do passo 1) que faz esse redirecionamento.
+7. `www`: na Vercel, configure `www.<dominio>` para **redirecionar (308) para `<dominio>`** (opção Redirect to na lista de domínios), de modo que o site tenha uma origem só. Como o registro está em *DNS only*, é a Vercel que faz esse redirecionamento (não há Redirect Rule no Cloudflare).
 8. Teste: abra `https://<dominio>` no desktop e no celular. Os 3 filmes devem tocar, a qualidade deve trocar (menu de qualidade no desktop) e as legendas devem aparecer. Abra `https://www.<dominio>` e confirme o redirecionamento para o domínio sem `www`.
-9. Depois de publicar, edite o README: substitua "Site: em breve (aguardando domínio)" pelo link do site.
+9. O README já aponta para o site (`https://zerocast.dev`).
 
 ### Passo 8. Linha de base de uso do R2
 
@@ -258,6 +256,6 @@ curl -sI -H "Referer: https://<dominio>/" https://media.<dominio>/catalog/sintel
 
 | Data | Armazenamento (GB) | Operações classe A | Operações classe B | Observação |
 |---|---|---|---|---|
-| (preencher) | | | | linha de base após o envio inicial |
+| 2026-12-07 | ≈2,7 | ≈1.542 | n/d | valores do envio de 2026-12-07; confirmar no painel do R2 |
 
-Limites do free tier para comparação: 10 GB-mês, 1 milhão de operações classe A e 10 milhões de classe B por mês. O envio inicial consome operações classe A (um `PutObject` por arquivo; ver o total de arquivos na seção A.2).
+Limites do free tier para comparação: 10 GB-mês, 1 milhão de operações classe A e 10 milhões de classe B por mês. O envio inicial consome operações classe A (um `PutObject` por arquivo; 1.542 arquivos, ver a seção A.2). Na linha de base: 2,7 GB armazenados, 1.542 objetos (big-buck-bunny 434, sintel 604, tears-of-steel 504) e ≈1.542 operações classe A do envio.

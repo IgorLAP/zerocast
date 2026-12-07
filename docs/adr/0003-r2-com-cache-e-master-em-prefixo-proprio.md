@@ -10,11 +10,11 @@ Manifestos e segmentos têm ciclos de vida diferentes: o manifesto pode mudar, o
 
 ## Decisão
 
-- **Cache distinguível por tipo:** manifestos `.m3u8` com `Cache-Control: public, max-age=60`; segmentos `.m4s` e `init.mp4` com `public, max-age=31536000, immutable`; legendas e pôster com `max-age=86400`. A ferramenta de envio (`object-headers.ts`) grava esses cabeçalhos em cada objeto, e a Cache Rule do Cloudflare usa "Eligible for cache" com Edge TTL "Use cache-control header if present".
+- **Cache distinguível por tipo:** manifestos `.m3u8` com `Cache-Control: public, max-age=60`; segmentos `.m4s` e `init.mp4` com `public, max-age=31536000, immutable`; legendas e pôster com `max-age=86400`. A ferramenta de envio (`object-headers.ts`) grava esses cabeçalhos em cada objeto, e a Cache Rule do Cloudflare usa "Eligible for cache" com Edge TTL "Use cache-control header if present, bypass cache if not" (objetos sem o cabeçalho, como um 404, não são cacheados).
 - **Master em prefixo próprio:** `m/<slug>/master.m3u8`, enquanto o resto fica em `catalog/<slug>/...`. O master referencia as qualidades por caminho relativo (`../../catalog/<slug>/<qualidade>/index.m3u8`). Rotas de Worker do Cloudflare só aceitam curinga no fim do caminho, não por extensão; com o master isolado, a futura trava nível 2 poderá rodar um Worker só em `media.<dominio>/m/*` (uma requisição por sessão de reprodução), sem tocar nos segmentos nem consumir a cota de Workers.
 - **Prefixo `users/` reservado** para os uploads da fase 3.
 - **CORS `Access-Control-Allow-Origin: *`** (métodos GET e HEAD). O catálogo é público e não usa credenciais. Uma origem específica não funciona com o cache do plano Free, que não varia por `Origin`: a primeira resposta cacheada valeria para todos e quebraria os demais sites (inclusive `localhost`). O acesso a vídeos privados (fase 3) será controlado por token ou URL assinada, não por CORS.
-- **Hotlink:** regra do WAF em `media.<dominio>` bloqueia `Referer` presente que não seja do próprio domínio nem de `localhost`; `Referer` vazio é permitido (players nativos, `curl`).
+- **Hotlink:** regra do WAF em `media.<dominio>` bloqueia `Referer` presente que não seja do próprio domínio nem de `localhost`; `Referer` vazio é permitido (players nativos, `curl`); deploys de preview da Vercel (`https://zerocast...vercel.app/`) também são permitidos, para os previews tocarem.
 - **Ordem do envio:** o `master.m3u8` é enviado por último, para nunca existir um master apontando para qualidades ainda ausentes; há um limite de 1,5 GB por filme como proteção da cota.
 
 ## Consequências
