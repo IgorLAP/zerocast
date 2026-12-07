@@ -1,0 +1,34 @@
+# build
+dist
+out-tsc
+tmp
+coverage
+tools/media/out
+*.tsbuildinfo
+
+# dependencies
+node_modules
+
+# env
+.env*
+!.env.example
+
+# nx
+.nx/cache
+.nx/workspace-data
+.nx/polygraph
+.nx/self-healing
+.nx/migrate-runs
+
+# scratch
+.superpowers/
+
+# editors / OS
+/.idea
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+npm-debug.log
+.claude/worktrees
+.claude/settings.local.json
