@@ -130,16 +130,24 @@ Por que `*`: o catálogo é público, sem credenciais, e uma origem específica 
 Em **Security → WAF → Custom rules → Create rule** (o plano Free inclui algumas regras):
 
 1. Nome: `bloquear hotlink da midia`.
-2. Expressão (clique em **Edit expression** e cole, trocando `<dominio>`):
+2. Expressão (clique em **Edit expression** e cole, trocando `<dominio>` e `<conta-vercel>`, o sufixo da sua conta na Vercel que aparece no endereço dos previews, ex.: `igorlaps-projects`):
 
 ```
-(http.host eq "media.<dominio>" and len(http.referer) > 0 and not (http.referer eq "https://<dominio>" or starts_with(http.referer, "https://<dominio>/") or starts_with(http.referer, "https://www.<dominio>/") or starts_with(http.referer, "http://localhost:") or (starts_with(http.referer, "https://zerocast") and contains(http.referer, ".vercel.app/"))))
+(http.host eq "media.<dominio>" and len(http.referer) > 0 and not (http.referer eq "https://<dominio>" or starts_with(http.referer, "https://<dominio>/") or starts_with(http.referer, "https://www.<dominio>/") or starts_with(http.referer, "http://localhost:") or (starts_with(http.referer, "https://zerocast-") and http.referer contains "-<conta-vercel>.vercel.app/")))
+```
+
+Atenção à sintaxe: `starts_with(...)` é função, mas `contains` é operador (`http.referer contains "..."`); escrever `contains(...)` dá erro "unknown identifier" no editor.
+
+Em produção (2026-12-07) a regra está assim, validada com 11 casos (site, `www`, `localhost`, previews da conta e `Referer` vazio → 200; site externo, `localhost.evil.com`, outra conta da Vercel e `zerocast.dev.evil.com` → 403):
+
+```
+(http.host eq "media.zerocast.dev" and len(http.referer) > 0 and not (http.referer eq "https://zerocast.dev" or starts_with(http.referer, "https://zerocast.dev/") or starts_with(http.referer, "https://www.zerocast.dev/") or starts_with(http.referer, "http://localhost:") or (starts_with(http.referer, "https://zerocast-") and http.referer contains "-igorlaps-projects.vercel.app/")))
 ```
 
 3. Ação: **Block**.
 4. **Deploy**.
 
-Efeito: requisições com `Referer` preenchido que não seja exatamente `https://<dominio>`, nem comece com `https://<dominio>/`, `https://www.<dominio>/` ou `http://localhost:`, nem seja de um preview da Vercel (`https://zerocast...vercel.app/`) recebem 403. A última cláusula mantém os deploys de preview (branches e PRs) com a mídia tocando. A regra é um controle brando, baseado em `Referer` (que pode ser forjado), coerente com o [ADR 0003](../adr/0003-r2-com-cache-e-master-em-prefixo-proprio.md). Para o domínio e o `localhost` usamos igualdade e prefixo (e não `contains`), para que `https://localhost.evil.com` ou `https://evil.com/?https://<dominio>/` não passem e para aceitar o `Referer` exato `https://<dominio>` sem barra. A cláusula dos previews precisa de `contains` (o subdomínio da Vercel varia por deploy), então é a parte mais frouxa da regra; um filtro exato exigiria expressões regulares, que não estão no plano gratuito. `Referer` vazio continua permitido (players nativos e `curl`).
+Efeito: requisições com `Referer` preenchido que não seja exatamente `https://<dominio>`, nem comece com `https://<dominio>/`, `https://www.<dominio>/` ou `http://localhost:`, nem seja de um preview da Vercel da própria conta (`https://zerocast-...-<conta-vercel>.vercel.app/`) recebem 403. A última cláusula mantém os deploys de preview (branches e PRs) com a mídia tocando. A regra é um controle brando, baseado em `Referer` (que pode ser forjado), coerente com o [ADR 0003](../adr/0003-r2-com-cache-e-master-em-prefixo-proprio.md). Para o domínio e o `localhost` usamos igualdade e prefixo (e não `contains`), para que `https://localhost.evil.com` ou `https://evil.com/?https://<dominio>/` não passem e para aceitar o `Referer` exato `https://<dominio>` sem barra. A cláusula dos previews precisa de `contains` (o meio do subdomínio da Vercel varia por deploy), mas exige o sufixo da conta, então só previews da própria conta passam; ainda assim é a parte mais frouxa da regra; um filtro exato exigiria expressões regulares, que não estão no plano gratuito. `Referer` vazio continua permitido (players nativos e `curl`).
 
 #### 2.6 Token da API do R2
 
