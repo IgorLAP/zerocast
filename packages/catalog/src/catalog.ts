@@ -9,7 +9,7 @@ const films: readonly Film[] = [
     synopsis:
       'Um coelho gigante e gentil vê sua tranquilidade interrompida por três roedores abusados e decide dar a eles uma lição. Curta de animação sem diálogos.',
     year: 2008,
-    durationSeconds: 596,
+    durationSeconds: 635,
     posterPath: 'catalog/big-buck-bunny/poster.jpg',
     masterPath: 'm/big-buck-bunny/master.m3u8',
     subtitles: [],
@@ -29,7 +29,8 @@ const films: readonly Film[] = [
     posterPath: 'catalog/sintel/poster.jpg',
     masterPath: 'm/sintel/master.m3u8',
     subtitles: [
-      { lang: 'en', label: 'English', path: 'catalog/sintel/subs/en.vtt', default: true },
+      { lang: 'pt', label: 'Português', path: 'catalog/sintel/subs/pt.vtt', default: true },
+      { lang: 'en', label: 'English', path: 'catalog/sintel/subs/en.vtt' },
     ],
     license: {
       name: 'CC BY 3.0',
@@ -47,7 +48,8 @@ const films: readonly Film[] = [
     posterPath: 'catalog/tears-of-steel/poster.jpg',
     masterPath: 'm/tears-of-steel/master.m3u8',
     subtitles: [
-      { lang: 'en', label: 'English', path: 'catalog/tears-of-steel/subs/en.vtt', default: true },
+      { lang: 'pt', label: 'Português', path: 'catalog/tears-of-steel/subs/pt.vtt', default: true },
+      { lang: 'en', label: 'English', path: 'catalog/tears-of-steel/subs/en.vtt' },
     ],
     license: {
       name: 'CC BY 3.0',
