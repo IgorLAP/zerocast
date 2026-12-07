@@ -26,7 +26,7 @@ describe('página do filme', () => {
     ]);
   });
 
-  it('mostra título, ano, duração, sinopse, atribuição e o espaço do player', async () => {
+  it('mostra título, ano, duração, sinopse, atribuição e e o player', async () => {
     render(await FilmPage(params('sintel')));
     expect(screen.getByRole('heading', { level: 1, name: 'Sintel' })).toBeTruthy();
     expect(screen.getByText('2010')).toBeTruthy();
@@ -34,8 +34,19 @@ describe('página do filme', () => {
     expect(screen.getByText(/dragão que ela criou/)).toBeTruthy();
     const licenca = screen.getByRole('link', { name: 'CC BY 3.0' });
     expect(licenca.getAttribute('href')).toBe('https://creativecommons.org/licenses/by/3.0/');
-    expect(screen.getByTestId('player-placeholder')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Voltar ao catálogo/ }).getAttribute('href')).toBe('/');
+    expect(screen.getByTestId('player')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Voltar ao catálogo' }).getAttribute('href')).toBe('/');
+  });
+
+  it('liga o player à mídia: fonte, pôster e legendas resolvidos por mediaUrl', async () => {
+    const { container } = render(await FilmPage(params('sintel')));
+    const video = container.querySelector('video') as HTMLVideoElement;
+    expect(video.getAttribute('aria-label')).toBe('Sintel');
+    expect(video.getAttribute('poster')).toMatch(/^https:\/\/m\.ex\/.+/);
+    const tracks = container.querySelectorAll('track');
+    expect(tracks.length).toBeGreaterThan(0);
+    for (const track of tracks)
+      expect(track.getAttribute('src')).toMatch(/^https:\/\/m\.ex\/.+\.vtt$/);
   });
 
   it('chama notFound para slug inexistente', async () => {

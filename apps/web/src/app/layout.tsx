@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import '@zerocast/design-system/tokens.css';
 import './globals.css';
@@ -13,7 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="pt-BR">
       <body>
         <header className="site-header">
-          <a href="/">zerocast</a>
+          <Link href="/">zerocast</Link>
         </header>
         <main>{children}</main>
       </body>

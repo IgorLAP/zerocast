@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getFilm, listFilms } from '@zerocast/catalog';
+import Link from 'next/link';
 import { FilmAttribution } from '../../../components/film-attribution';
+import { VideoPlayer } from '../../../components/player/video-player';
+import { mediaUrl } from '../../../lib/media-url';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -26,12 +29,21 @@ export default async function FilmPage({ params }: Props) {
   return (
     <article>
       <p>
-        <a href="/">← Voltar ao catálogo</a>
+        <Link href="/">
+          <span aria-hidden="true">←</span> Voltar ao catálogo
+        </Link>
       </p>
-      {/* Task 6 substitui este espaço pelo <VideoPlayer>. */}
-      <div className="player-slot" data-testid="player-placeholder">
-        Player em breve
-      </div>
+      <VideoPlayer
+        src={mediaUrl(film.masterPath)}
+        poster={mediaUrl(film.posterPath)}
+        title={film.title}
+        subtitles={film.subtitles.map(({ lang, label, path, default: isDefault }) => ({
+          src: mediaUrl(path),
+          lang,
+          label,
+          default: isDefault,
+        }))}
+      />
       <h1>{film.title}</h1>
       <p className="muted">
         <span>{film.year}</span> · <span>{Math.floor(film.durationSeconds / 60)} min</span>

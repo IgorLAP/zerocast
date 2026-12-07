@@ -41,14 +41,12 @@ main {
   list-style: none;
 }
 
-.player-slot {
+.player video {
+  display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  display: grid;
-  place-items: center;
   border-radius: var(--zc-radius);
   background: var(--zc-color-surface);
-  color: var(--zc-color-text-muted);
 }
 
 .muted {
