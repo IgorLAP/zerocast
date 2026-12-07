@@ -147,7 +147,7 @@ Efeito: requisições com `Referer` preenchido que não seja exatamente `https:/
 2. Permissão: **Object Read & Write**.
 3. Escopo: **Apply to specific buckets only** e escolha `zerocast-media`.
 4. Crie o token e copie **Access Key ID**, **Secret Access Key** (aparece uma única vez) e o **Account ID** (aparece na página do R2).
-5. Crie o arquivo `.env.local` na raiz do repositório (ele é ignorado pelo git; nunca commite segredos):
+5. Crie o arquivo `tools/media/.env.local` (modelo em `tools/media/.env.example`; é ignorado pelo git; nunca commite segredos). Essas credenciais ficam só na sua máquina: o site na Vercel não precisa delas.
 
 ```
 R2_ACCOUNT_ID=<id da conta>

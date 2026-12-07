@@ -9,7 +9,7 @@ import { headersFor } from './object-headers.js';
 const OUT_ROOT = resolve(import.meta.dirname, '..', 'out')
   .split(sep)
   .join('/');
-const ENV_FILE = resolve(import.meta.dirname, '..', '..', '..', '.env.local');
+const ENV_FILE = resolve(import.meta.dirname, '..', '.env.local');
 const MAX_SLUG_BYTES = 1.5 * 1024 ** 3;
 const RESERVED_PREFIX = 'users/';
 
@@ -20,7 +20,7 @@ function fail(message: string): never {
 
 function requireEnv(name: string): string {
   const value = process.env[name];
-  if (!value) fail(`variável de ambiente ${name} não definida (veja .env.example)`);
+  if (!value) fail(`variável de ambiente ${name} não definida (veja tools/media/.env.example)`);
   return value;
 }
 

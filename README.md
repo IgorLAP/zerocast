@@ -38,7 +38,7 @@ pnpm install
 NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 pnpm nx dev web   # site em modo desenvolvimento
 ```
 
-`NEXT_PUBLIC_MEDIA_BASE_URL` é a URL base da mídia, sem barra final (veja `.env.example`). Para ter vídeo local, converta um filme e sirva `tools/media/out` com CORS, por exemplo `pnpm exec http-server tools/media/out -p 4400 --cors`.
+`NEXT_PUBLIC_MEDIA_BASE_URL` é a URL base da mídia, sem barra final (veja `apps/web/.env.example`; é a única variável do site). Para ter vídeo local, converta um filme e sirva `tools/media/out` com CORS, por exemplo `pnpm exec http-server tools/media/out -p 4400 --cors`.
 
 Verificações (as mesmas do CI):
 
@@ -55,7 +55,7 @@ pnpm media:encode --input caminho/do/filme.mp4 --slug meu-filme --subs en=legend
 pnpm media:upload --slug meu-filme --dry-run   # lista chaves e cabeçalhos, sem credenciais
 ```
 
-O envio real ao R2 (`pnpm media:upload --slug <slug>`, sem `--dry-run`) exige as credenciais no `.env.local`; o passo a passo da infraestrutura está em [docs/infra/fase-1.md](docs/infra/fase-1.md).
+O envio real ao R2 (`pnpm media:upload --slug <slug>`, sem `--dry-run`) exige as credenciais em `tools/media/.env.local` (modelo em `tools/media/.env.example`); o passo a passo da infraestrutura está em [docs/infra/fase-1.md](docs/infra/fase-1.md).
 
 Os projetos ficam em `apps/`, `packages/` e `tools/`; o escopo dos pacotes é `@zerocast/*`. O preset de cobertura (80%) vive em `vitest.shared.ts`.
 
