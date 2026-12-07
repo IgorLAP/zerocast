@@ -157,7 +157,7 @@ Página pública com barras de uso do mês (armazenamento, operações de leitur
 
 ### 4.3.1 Domínio (Igor)
 - O projeto usa um **domínio próprio** gerenciado no Cloudflare (nome exato a definir pelo Igor; ex.: `zerocast.dev`). É a **única exceção aceita** ao custo zero: gasto fixo anual de registro, não de uso.
-- Subdomínios sugeridos **[decisão do Claude]**: app Next na raiz ou `www`, `admin.` (Angular), `api.` (NestJS), `media.` (R2 com cache do Cloudflare).
+- Subdomínios sugeridos **[decisão do Claude]**: app Next na raiz ou `www`, `admin.` (Angular), `api.` (NestJS), `media.` (R2 com cache do Cloudflare) — ex.: `admin.zerocast.dev`. São subdomínios do **mesmo** domínio, sem custo adicional (registros DNS e certificado Universal SSL gratuitos no Cloudflare). Manter subdomínios de **um nível só**: níveis mais profundos (ex.: `v1.api.zerocast.dev`) exigiriam certificado pago.
 - Motivos: o cache do Cloudflare na frente do R2 exige domínio próprio (`r2.dev` tem limite de taxa e não usa cache), e a sessão compartilhada entre Next e Angular pode usar cookie no domínio pai.
 
 ### 4.4 Micro-frontend (Next ↔ Angular)
