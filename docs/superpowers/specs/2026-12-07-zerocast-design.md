@@ -62,7 +62,8 @@ Um recrutador consegue, em poucos minutos: assistir a um filme com troca de qual
 | Papel | Pode |
 |---|---|
 | **Visitante** (sem conta) | Navegar e assistir ao catálogo público; ver o painel de uso. |
-| **Usuário cadastrado** (ex.: recrutador) | Tudo do visitante + enviar vídeos e assistir aos **próprios** vídeos (privados). |
+| **Usuário cadastrado** (ex.: recrutador) | Tudo do visitante + enviar vídeos e assistir aos **próprios** vídeos (privados). Pode ativar sozinho o modo admin demonstração. |
+| **Admin demonstração** | Tudo do usuário cadastrado + ver o painel admin inteiro, **somente leitura** (ver §3.5.1). |
 | **Admin** (Igor) | Tudo + painel admin: gerenciar catálogo, aprovar vídeos de usuários para o catálogo público, ver fila de conversão, ver uso de cota, liberar a trava de custo. |
 
 - Cadastro com **confirmação de e-mail** obrigatória antes de enviar vídeos.
@@ -97,6 +98,14 @@ Regras (todas confirmadas pelo Igor):
 - Fila de conversão (jobs, status, erros, retentativa).
 - Uso de cota em detalhe e **botão de liberar a trava** (ver §5).
 - Ao aprovar/alterar no admin, o catálogo do app Next reflete a mudança sem recarregar manualmente (ver §4.4).
+
+### 3.5.1 Modo admin demonstração (Igor)
+Para o recrutador conhecer o painel admin sem depender do Igor e sem poder causar dano:
+- **Ativação self-service:** botão "Ver painel admin (modo demonstração)" na área do usuário cadastrado (com e-mail confirmado). Não requer aprovação do Igor.
+- **Somente leitura:** vê o painel Angular inteiro com dados reais (fila, pendentes, uso de cota, estado da trava). Botões de ação aparecem **desabilitados**, com dica: "Ação disponível apenas para o administrador. Este é um modo demonstração".
+- **Mascaramento de dados pessoais** de outros usuários (ex.: `r*****@gmail.com`), por LGPD **[decisão do Claude]**. O próprio usuário vê seus dados normalmente.
+- **Bloqueio garantido na API**, não só na interface: toda rota de escrita do admin rejeita esse papel.
+- Isso compõe um **RBAC de três níveis** (usuário, admin demonstração, admin) aplicado no front e no back — ponto a destacar no README.
 
 ### 3.6 Painel público de uso **[decisão do Claude, aceita pelo Igor]**
 Página pública com barras de uso do mês (armazenamento, operações de leitura/escrita, invocações de processamento) versus o limite gratuito, custo do mês (R$ 0,00) e estado da trava.
@@ -213,7 +222,7 @@ Ainda a definir pelo builder, respeitando §5.1: hospedagem do app Next, do admi
 - **Testes:** meta de **≥ 80% de cobertura** (régua herdada da Justa). Unitários e de integração na API e no worker; componentes nos fronts; **E2E (Cypress)** cobrindo cadastro → upload → status → assistir, e o fluxo de aprovação no admin. Badge de cobertura no README.
 - **CI/CD (GitHub Actions):** lint, type-check, testes e cobertura em todo PR; deploy automático na `main`.
 - **Acessibilidade:** player e navegação por teclado, legendas, contraste, rótulos; checagem automatizada de a11y no CI **[decisão do Claude]**.
-- **Segurança:** URLs assinadas de curta duração para conteúdo privado; CORS restrito às origens dos dois apps; sanitização de títulos/descrições de usuários (prevenção de XSS); rate limiting em cadastro/upload; segredos fora do repositório.
+- **Segurança:** RBAC (usuário / admin demonstração / admin) aplicado na API e refletido nos fronts, com testes cobrindo que o admin demonstração não consegue escrever; URLs assinadas de curta duração para conteúdo privado; CORS restrito às origens dos dois apps; sanitização de títulos/descrições de usuários (prevenção de XSS); rate limiting em cadastro/upload; segredos fora do repositório.
 - **Spec-Driven Development:** este documento e as specs de cada fase versionados em `docs/`; decisões arquiteturais em ADRs.
 - **README:** pitch em uma frase, diagrama de arquitetura, link do site, o porquê do custo zero, como rodar localmente, decisões e trade-offs.
 
