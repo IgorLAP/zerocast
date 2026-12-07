@@ -14,7 +14,7 @@
 
 - **Custo:** nenhum serviço pode gerar cobrança de uso; só cotas gratuitas permanentes. Única exceção: registro anual do domínio (spec §5.1).
 - **R2 free tier:** 10 GB-mês, 1 M operações classe A, 10 M classe B por mês. Os três filmes devem caber em ≤ 4 GB (estimativa pelo ladder: ~2,9 GB).
-- **Nada é publicado no GitHub** (sem remoto, sem push) até o Igor autorizar explicitamente. Deploy da fase 1 via Vercel CLI, sem depender do GitHub.
+- **GitHub:** repositório `https://github.com/IgorLAP/zerocast` (público, remoto `origin`). Push na `main` ao fim de cada task **depois** da revisão aprovada. Antes de cada push, conferir que nenhum `.env` (exceto `.env.example`) ou segredo está rastreado (`git ls-files | grep -E '(^|/)\.env' | grep -v '\.env\.example$'` → vazio).
 - **Segredos** (tokens R2, Vercel) só em `.env.local` / variáveis do provedor; `.env*` no `.gitignore` (exceto `.env.example`).
 - **Cobertura de testes ≥ 80%** (lines, branches, functions, statements) em todo projeto com testes unitários; o CI falha abaixo disso.
 - **TypeScript strict** em todos os projetos.
@@ -88,7 +88,7 @@ zerocast/
 
 - [ ] **Step 1:** Gerar o workspace Nx (preset TS com workspaces pnpm, sem Nx Cloud) num diretório temporário irmão e mover o conteúdo para `zerocast/` sem sobrescrever `docs/` nem `.git/`. Fixar Node 24 em `.nvmrc` e `engines`.
 - [ ] **Step 2:** Configurar TypeScript strict, ESLint, Prettier, `.gitignore` (incluindo `.env*` com exceção `!.env.example`, `dist`, `coverage`, `.nx`, `tools/media/out`), e `vitest.shared.ts` com os thresholds acima.
-- [ ] **Step 3:** Criar `.github/workflows/ci.yml`: em `pull_request` e `push` na `main`, `actions/checkout` com `fetch-depth: 0`, `nrwl/nx-set-shas` para definir base/head, Node 24 + pnpm com cache, `pnpm install --frozen-lockfile`, `pnpm nx affected -t lint typecheck test build`. Job de E2E é adicionado na Task 7. **Pendência explícita:** sem remoto, o workflow só roda de fato quando o Igor autorizar a publicação no GitHub; até lá, a verificação é rodar localmente os mesmos alvos (`pnpm nx run-many -t lint typecheck test build`). Badge de cobertura no README também fica para a publicação.
+- [ ] **Step 3:** Criar `.github/workflows/ci.yml`: em `pull_request` e `push` na `main`, `actions/checkout` com `fetch-depth: 0`, `nrwl/nx-set-shas` para definir base/head, Node 24 + pnpm com cache, `pnpm install --frozen-lockfile`, `pnpm nx affected -t lint typecheck test build`. Job de E2E é adicionado na Task 7. Verificar localmente com `pnpm nx run-many -t lint typecheck test build` e, após o push, conferir que o workflow passou (`gh run list --limit 1`). Badge de status do CI no README.
 - [ ] **Step 4:** README inicial: frase de pitch da spec, link para a spec, como rodar (`pnpm install`, `pnpm nx dev web`).
 - [ ] **Step 5:** Verificar: `pnpm nx run-many -t lint typecheck` → sem erros.
 - [ ] **Step 6:** Commit `chore: workspace Nx com pnpm, TS strict, lint e CI`.
@@ -349,13 +349,13 @@ Valores do guia:
   - `curl -sI https://media.<dominio>/m/sintel/master.m3u8` → `cache-control: public, max-age=60` e `content-type: application/vnd.apple.mpegurl`.
   - `curl -sI -H "Origin: https://<dominio>" .../m/sintel/master.m3u8` e o mesmo com `Origin: http://localhost:3000`, **depois** do primeiro curl sem `Origin` → os dois com `access-control-allow-origin: *` (prova que o cache não "grudou" um cabeçalho errado).
   - `curl -sI -H "Referer: https://exemplo.com/" .../catalog/sintel/poster.jpg` → `403` (hotlink bloqueado).
-- [ ] **Step 7 [Igor autoriza]:** Deploy com Vercel CLI (`vercel deploy --prod` a partir da raiz com o projeto configurado). Abrir `https://<dominio>` no desktop e no celular: os 3 filmes tocam, a qualidade troca, as legendas aparecem.
+- [ ] **Step 7 [Igor]:** Conectar o projeto da Vercel (Hobby) ao repositório GitHub com root `apps/web` e a variável `NEXT_PUBLIC_MEDIA_BASE_URL`; cada push na `main` publica automaticamente. Depois do push desta task, abrir `https://<dominio>` no desktop e no celular: os 3 filmes tocam, a qualidade troca, as legendas aparecem.
 - [ ] **Step 8:** Conferir no painel do R2 o uso do mês (armazenamento e operações) e anotar em `docs/infra/fase-1.md` como linha de base.
-- [ ] **Step 9:** ADRs em `docs/adr/`: `0001-monorepo-nx.md`, `0002-hls-fmp4-e-ladder-por-largura.md`, `0003-r2-com-cache-e-master-em-prefixo-proprio.md` (inclui o CORS `*`), `0004-web-no-vercel-hobby-com-deploy-por-cli.md`, `0005-hls-js-com-fallback-nativo.md`.
+- [ ] **Step 9:** ADRs em `docs/adr/`: `0001-monorepo-nx.md`, `0002-hls-fmp4-e-ladder-por-largura.md`, `0003-r2-com-cache-e-master-em-prefixo-proprio.md` (inclui o CORS `*`), `0004-web-no-vercel-hobby-com-deploy-pelo-github.md`, `0005-hls-js-com-fallback-nativo.md`.
 - [ ] **Step 10:** README: link do site, diagrama simples da entrega (navegador → Cloudflare cache → R2), por que manifestos e segmentos têm cache diferente, como rodar local, link para os ADRs. Commit `docs: guia de infraestrutura da fase 1, ADRs e README`.
 
 ---
 
 ## Fora desta fase (planos próprios depois)
 
-API NestJS + PostgreSQL + contas (fase 2) · upload/SQS/Lambda + trava mínima (fase 3) · admin Angular + admin demonstração + Design System completo (fase 4) · trava completa + painel público de uso (fase 5) · publicação do repositório no GitHub (quando o Igor autorizar).
+API NestJS + PostgreSQL + contas (fase 2) · upload/SQS/Lambda + trava mínima (fase 3) · admin Angular + admin demonstração + Design System completo (fase 4) · trava completa + painel público de uso (fase 5).
