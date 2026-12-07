@@ -32,3 +32,5 @@ Thumbs.db
 npm-debug.log
 .claude/worktrees
 .claude/settings.local.json
+vitest.config.*.timestamp*
+.vitest

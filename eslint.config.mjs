@@ -23,5 +23,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // vitest.config.ts importa os limites de cobertura compartilhados da raiz.
+    files: ['**/vitest.config.ts'],
+    rules: { '@nx/enforce-module-boundaries': 'off' },
+  },
   prettier,
 );
