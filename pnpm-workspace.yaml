@@ -6,4 +6,5 @@ packages:
 onlyBuiltDependencies:
   - '@swc/core'
   - esbuild
+  - cypress
   - nx
