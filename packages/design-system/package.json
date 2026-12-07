@@ -1,0 +1,13 @@
+{
+  "name": "@zerocast/design-system",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    "./tokens.css": "./src/tokens.css"
+  },
+  "nx": {
+    "name": "design-system"
+  }
+}

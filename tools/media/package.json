@@ -1,0 +1,20 @@
+{
+  "name": "@zerocast/media",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "nx": {
+    "name": "media",
+    "targets": {
+      "test": {
+        "options": {
+          "coverage": true
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1185.0",
+    "tslib": "^2.3.0"
+  }
+}

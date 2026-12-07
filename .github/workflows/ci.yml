@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  main:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: nrwl/nx-set-shas@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+
+      - run: pnpm nx affected -t lint typecheck test build
+        env:
+          # Placeholder: o prerender exige a variável; o valor real é configurado na Vercel.
+          NEXT_PUBLIC_MEDIA_BASE_URL: https://media.example.com
+
+  e2e:
+    needs: main
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # O cache é restaurado antes do install para o binário já estar presente.
+      - name: Cache do binário do Cypress
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - run: pnpm install --frozen-lockfile
+
+      # No-op quando o binário veio do cache.
+      - run: pnpm exec cypress install
+
+      # Builda o web com NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 e serve a fixture de mídia.
+      - run: pnpm nx e2e web-e2e
+
+      - name: Screenshots do Cypress
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-screenshots
+          path: apps/web-e2e/cypress/screenshots
+          if-no-files-found: ignore

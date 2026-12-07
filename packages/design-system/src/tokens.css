@@ -1,0 +1,39 @@
+/* Design tokens do zerocast. Tema escuro por padrão (é um streaming); claro via preferência do sistema. */
+:root {
+  color-scheme: dark;
+
+  --zc-color-bg: #0b0d12;
+  --zc-color-surface: #161a23;
+  --zc-color-text: #f2f4f8;
+  --zc-color-text-muted: #a9b1c2;
+  --zc-color-accent: #7aa2ff;
+  --zc-color-focus: #ffd166;
+
+  --zc-space-1: 0.25rem;
+  --zc-space-2: 0.5rem;
+  --zc-space-3: 0.75rem;
+  --zc-space-4: 1rem;
+  --zc-space-5: 1.5rem;
+  --zc-space-6: 2.5rem;
+
+  --zc-radius: 0.5rem;
+  --zc-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --zc-color-bg: #ffffff;
+    --zc-color-surface: #eef1f6;
+    --zc-color-text: #14171f;
+    --zc-color-text-muted: #4a5265;
+    --zc-color-accent: #1d4ed8;
+    --zc-color-focus: #8a4b00;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--zc-color-focus);
+  outline-offset: 2px;
+}

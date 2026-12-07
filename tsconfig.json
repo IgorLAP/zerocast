@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compileOnSave": false,
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/contracts"
+    },
+    {
+      "path": "./packages/catalog"
+    },
+    {
+      "path": "./tools/media"
+    }
+  ],
+  "compilerOptions": {}
+}
