@@ -4,7 +4,7 @@
 
 - **Data:** 2026-12-07
 - **Autor:** Igor Pedrosa (com Claude)
-- **Status:** revisado (builder check), aguardando aprovação do Igor
+- **Status:** revisado (leitura por um revisor independente), aguardando aprovação do Igor
 
 Convenção deste documento: itens marcados **[decisão do Claude]** foram escolhas minhas durante o design, não confirmadas explicitamente pelo Igor — revisar. O resto foi decidido pelo Igor na conversa.
 
@@ -150,7 +150,7 @@ Página pública com barras de uso do mês (armazenamento, operações de leitur
 2. Navegador envia o arquivo direto ao R2 (pasta de originais).
 3. Front confirma o upload à API → API publica job no **SQS**, `status=queued`.
 4. **Lambda** consome o job: baixa o original do R2, valida duração/tamanho, roda FFmpeg gerando o ladder HLS, envia segmentos e manifestos ao R2, apaga o original **[decisão do Claude]**, e reporta progresso/resultado à API.
-5. Front acompanha o status ao vivo (SSE ou polling — **a critério do builder**).
+5. Front acompanha o status ao vivo (SSE ou polling — **a critério de quem implementar**).
 6. Falhas: retentativas via SQS + dead-letter queue; após esgotar, `status=failed` com motivo.
 
 **Expiração:** job agendado diário remove vídeos de usuário com mais de 7 dias (R2 + banco). Vídeos aprovados para o catálogo pelo admin **não expiram** **[decisão do Claude]**.
@@ -163,11 +163,11 @@ Página pública com barras de uso do mês (armazenamento, operações de leitur
 ### 4.4 Micro-frontend (Next ↔ Angular)
 - Dois apps separados (split vertical): Next serve o site público e a área do usuário; Angular serve o admin.
 - **Compartilham:** sessão de login (mesmo mecanismo de autenticação da API), Design System (tokens + componentes base) e um canal de eventos.
-- **Comunicação:** quando o admin aprova/altera conteúdo, o app Next reflete a mudança (ex.: catálogo atualiza sozinho). O mecanismo (eventos do servidor via API, BroadcastChannel entre abas do mesmo domínio, etc.) fica **a critério do builder**, desde que seja demonstrável.
+- **Comunicação:** quando o admin aprova/altera conteúdo, o app Next reflete a mudança (ex.: catálogo atualiza sozinho). O mecanismo (eventos do servidor via API, BroadcastChannel entre abas do mesmo domínio, etc.) fica **a critério de quem implementar**, desde que seja demonstrável.
 - O Design System é um pacote do monorepo consumido pelos dois apps; tokens em CSS custom properties para funcionar igual em React e Angular **[decisão do Claude]**.
 
 ### 4.5 Repositório
-- Monorepo único no GitHub, público **[decisão do Claude]** (gerenciador de workspaces a critério do builder).
+- Monorepo único no GitHub, público **[decisão do Claude]**, gerenciado com **Nx** (Igor) — suporte oficial a Angular, Next.js e NestJS no mesmo workspace e execução de tarefas só nos projetos afetados.
 - Pastas sugeridas: `apps/web` (Next), `apps/admin` (Angular), `apps/api` (NestJS), `apps/worker` (Lambda), `packages/design-system`, `packages/contracts` (tipos/DTOs compartilhados), `docs/` (specs, ADRs).
 
 ---
@@ -175,11 +175,11 @@ Página pública com barras de uso do mês (armazenamento, operações de leitur
 ## 5. Custo zero e trava
 
 ### 5.1 Restrição dura
-**Nada pode gerar cobrança de uso.** Qualquer serviço escolhido pelo builder precisa ter cota gratuita **permanente** (não trial que expira) suficiente para o uso de portfólio, e preferencialmente sem cobrança de excedente. Única exceção aceita pelo Igor: o registro anual do domínio (§4.3.1).
+**Nada pode gerar cobrança de uso.** Qualquer serviço escolhido por quem implementar precisa ter cota gratuita **permanente** (não trial que expira) suficiente para o uso de portfólio, e preferencialmente sem cobrança de excedente. Única exceção aceita pelo Igor: o registro anual do domínio (§4.3.1).
 
 O portfólio precisa ficar no ar **indefinidamente** — trials que expiram não servem.
 
-**Conta AWS (Igor):** será usada a conta AWS **já existente** do Igor (anterior às mudanças de 2025 → regras legadas; as cotas *always free* de Lambda e SQS se mantêm). O builder deve verificar no console qual plano/benefícios a conta tem antes da fase 3.
+**Conta AWS (Igor):** será usada a conta AWS **já existente** do Igor (anterior às mudanças de 2025 → regras legadas; as cotas *always free* de Lambda e SQS se mantêm). Verificado pelo Igor em 2026-12-07: a página Free Tier mostra ofertas no formato legado (*always free*), sem aviso de plano Free nem créditos, e a fatura está em US$ 0,00. Lambda e SQS aparecerão na página quando começarem a ser usados — conferir na fase 3.
 
 ### 5.2 Cotas pesquisadas (2026-12-07, fontes oficiais)
 | Serviço | Cota gratuita relevante | Observação |
@@ -194,7 +194,7 @@ O portfólio precisa ficar no ar **indefinidamente** — trials que expiram não
 
 Estimativa de armazenamento: 3 filmes Blender em 4 qualidades ≈ 2,5–3 GB **[estimativa do Claude]**, bem abaixo de 10 GB; vídeos de usuários são pequenos e expiram.
 
-Ainda a definir pelo builder, respeitando §5.1: hospedagem do app Next, do admin Angular, da API NestJS e serviço de e-mail transacional (confirmação de cadastro e alertas). Sugestões a avaliar **[decisão do Claude, não pesquisadas a fundo]**: Next e Angular em Cloudflare Pages/Workers ou Vercel Hobby; API NestJS em AWS Lambda com Function URL (sem API Gateway, que não tem cota permanente) ou outro host sem hibernação.
+Ainda a definir por quem implementar, respeitando §5.1: hospedagem do app Next, do admin Angular, da API NestJS e serviço de e-mail transacional (confirmação de cadastro e alertas). Sugestões a avaliar **[decisão do Claude, não pesquisadas a fundo]**: Next e Angular em Cloudflare Pages/Workers ou Vercel Hobby; API NestJS em AWS Lambda com Function URL (sem API Gateway, que não tem cota permanente) ou outro host sem hibernação.
 
 ### 5.3 Trava em dois níveis (confirmado pelo Igor)
 | Nível | Gatilho | Efeito |
@@ -242,9 +242,9 @@ Testes, CI e a11y acompanham cada fase, não ficam para o fim.
 
 ---
 
-## 8. O que fica com o builder
+## 8. O que fica a critério de quem implementar
 
-- Gerenciador do monorepo, bibliotecas de UI, player HLS, ORM, estratégia de auth (respeitando sessão compartilhada entre os dois apps).
+- Bibliotecas de UI, player HLS, ORM, estratégia de auth (respeitando sessão compartilhada entre os dois apps).
 - Mecanismo de status ao vivo (SSE, WebSocket, polling).
 - Mecanismo de comunicação Next ↔ Angular (§4.4).
 - Hospedagens ainda não definidas (§5.2), desde que cumpram §5.1.
