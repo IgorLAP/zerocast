@@ -6,6 +6,6 @@ export default defineConfig({
     specPattern: 'src/e2e/**/*.cy.ts',
     supportFile: 'src/support/e2e.ts',
     video: false,
-    screenshotOnRunFailure: false,
+    screenshotOnRunFailure: true,
   },
 });

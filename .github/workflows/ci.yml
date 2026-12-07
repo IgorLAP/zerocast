@@ -27,6 +27,8 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: 0
 
       - run: pnpm nx affected -t lint typecheck test build
         env:
@@ -36,6 +38,7 @@ jobs:
   e2e:
     needs: main
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -46,15 +49,25 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
-
+      # O cache é restaurado antes do install para o binário já estar presente.
       - name: Cache do binário do Cypress
         uses: actions/cache@v4
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
+      - run: pnpm install --frozen-lockfile
+
+      # No-op quando o binário veio do cache.
       - run: pnpm exec cypress install
 
       # Builda o web com NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 e serve a fixture de mídia.
       - run: pnpm nx e2e web-e2e
+
+      - name: Screenshots do Cypress
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-screenshots
+          path: apps/web-e2e/cypress/screenshots
+          if-no-files-found: ignore

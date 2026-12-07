@@ -12,7 +12,6 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@nx/cypress": "24.1.0",
     "@nx/eslint": "24.1.0",
     "@nx/eslint-plugin": "24.1.0",
     "@nx/js": "24.1.0",

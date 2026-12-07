@@ -12,7 +12,7 @@ describe('Página do filme', () => {
       video.muted = true;
       void video.play();
     });
-    getVideo().should(($video) => {
+    cy.get('[data-testid=player] video', { timeout: 10000 }).should(($video) => {
       const video = $video[0] as HTMLVideoElement;
       expect(video.readyState, 'readyState').to.be.gte(2);
       expect(video.currentTime, 'currentTime').to.be.greaterThan(0);
@@ -20,7 +20,7 @@ describe('Página do filme', () => {
 
     cy.contains('label', 'Qualidade')
       .find('option')
-      .then(($options) => {
+      .should(($options) => {
         expect([...$options].map((option) => option.textContent)).to.deep.equal([
           'Automática',
           '480p',
@@ -45,6 +45,8 @@ describe('Página do filme', () => {
     getVideo().then(($video) => {
       ($video[0] as HTMLVideoElement).muted = true;
     });
+    // As opções de qualidade só aparecem após a hidratação e o MANIFEST_PARSED.
+    cy.contains('label', 'Qualidade').find('option').should('contain.text', '480p');
     cy.get('[data-testid=player]').focus().trigger('keydown', { key: 'm' });
     getVideo().should(($video) => expect(($video[0] as HTMLVideoElement).muted).to.eq(false));
     cy.get('[data-testid=player]').trigger('keydown', { key: 'm' });

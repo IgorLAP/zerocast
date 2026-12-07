@@ -34,3 +34,4 @@ npm-debug.log
 .claude/settings.local.json
 vitest.config.*.timestamp*
 .vitest
+apps/web-e2e/cypress/screenshots
