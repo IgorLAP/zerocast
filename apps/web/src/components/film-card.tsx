@@ -11,8 +11,8 @@ export function FilmCard({ film }: { film: Film }) {
         className={styles.poster}
         src={mediaUrl(film.posterPath)}
         alt={`Pôster de ${film.title}`}
-        width={300}
-        height={450}
+        width={1280}
+        height={720}
         loading="lazy"
       />
       <span className={styles.title}>{film.title}</span>
