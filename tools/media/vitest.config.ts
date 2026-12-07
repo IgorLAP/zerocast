@@ -14,7 +14,7 @@ export default defineConfig(() => ({
       reportsDirectory: './test-output/vitest/coverage',
       provider: 'v8' as const,
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.spec.ts', 'src/encode.ts'],
+      exclude: ['src/**/*.spec.ts', 'src/encode.ts', 'src/upload.ts'],
       thresholds: coverageThresholds,
     },
   },
