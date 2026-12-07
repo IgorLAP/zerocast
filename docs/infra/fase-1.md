@@ -78,7 +78,7 @@ Observação: o master oficial do Big Buck Bunny dura 634,6 s (o valor 596 usado
 3. Escolha o plano **Free**.
 4. No registrador, troque os servidores de nomes (nameservers) pelos dois que o Cloudflare indicar.
 5. Aguarde o status do domínio ficar **Active** no Cloudflare (pode levar de minutos a algumas horas).
-6. Em **SSL/TLS**, deixe o modo em **Full (strict)**.
+6. Em **SSL/TLS**, deixe o modo em **Full (strict)**. Como os registros da Vercel ficam em *DNS only* (proxy desligado), esse modo na prática só importa para `media.<dominio>`, que passa pelo proxy do Cloudflare.
 7. Crie o redirecionamento do `www` para o domínio sem `www` (uma origem só para o site). Em **Rules → Redirect Rules → Create rule**:
    - Nome: `www para apex`.
    - Quando: **Hostname equals** `www.<dominio>`.
@@ -117,8 +117,6 @@ Observação: o master oficial do Big Buck Bunny dura 634,6 s (o valor 596 usado
 
 Por que `*`: o catálogo é público, sem credenciais, e uma origem específica quebra com o cache do plano Free (o cache não varia por `Origin`, então a primeira resposta valeria para todo mundo). Veja o [ADR 0003](../adr/0003-r2-com-cache-e-master-em-prefixo-proprio.md).
 
-> Se o seu painel de CORS usar o formato com chave `CORSRules` e campos `Allowed.Origins`, use os mesmos valores: origens `*`, métodos `GET` e `HEAD`, cabeçalhos `*`, idade máxima 86400.
-
 #### 2.4 Cache Rule
 
 1. No domínio `<dominio>`, vá em **Caching → Cache Rules → Create rule**.
@@ -138,13 +136,13 @@ Em **Security → WAF → Custom rules → Create rule** (o plano Free inclui al
 2. Expressão (clique em **Edit expression** e cole, trocando `<dominio>`):
 
 ```
-(http.host eq "media.<dominio>" and http.referer ne "" and not http.referer contains "://<dominio>/" and not http.referer contains "://www.<dominio>/" and not http.referer contains "://localhost")
+(http.host eq "media.<dominio>" and len(http.referer) > 0 and not (http.referer eq "https://<dominio>" or starts_with(http.referer, "https://<dominio>/") or starts_with(http.referer, "https://www.<dominio>/") or starts_with(http.referer, "http://localhost:")))
 ```
 
 3. Ação: **Block**.
 4. **Deploy**.
 
-Efeito: requisições com `Referer` presente que não venha do próprio domínio nem de `localhost` recebem 403. `Referer` vazio continua permitido (players nativos e `curl`).
+Efeito: requisições com `Referer` preenchido que não seja exatamente `https://<dominio>`, nem comece com `https://<dominio>/`, `https://www.<dominio>/` ou `http://localhost:` recebem 403. Usamos igualdade e prefixo (e não `contains`) para que `https://localhost.evil.com` ou `https://evil.com/?https://<dominio>/` não passem, e para aceitar o `Referer` exato `https://<dominio>` sem barra. `Referer` vazio continua permitido (players nativos e `curl`).
 
 #### 2.6 Token da API do R2
 
@@ -229,7 +227,13 @@ curl -sI -H "Origin: http://localhost:3000" https://media.<dominio>/m/sintel/mas
 curl -sI -H "Referer: https://exemplo.com/" https://media.<dominio>/catalog/sintel/poster.jpg
 ```
 
-5. Se algo falhar: confira a Cache Rule (passo 2.4), os `Cache-Control` dos objetos (a ferramenta os grava no envio) e a regra de WAF (passo 2.5). Depois de mudar uma regra, aguarde um minuto e, se preciso, use **Caching → Configuration → Purge Cache** (Purge Everything) antes de repetir.
+5. **Hotlink permitido para o próprio site** (deve responder `200`; as requisições do site passam):
+
+```bash
+curl -sI -H "Referer: https://<dominio>/" https://media.<dominio>/catalog/sintel/poster.jpg
+```
+
+6. Se algo falhar: confira a Cache Rule (passo 2.4), os `Cache-Control` dos objetos (a ferramenta os grava no envio) e a regra de WAF (passo 2.5). Depois de mudar uma regra, aguarde um minuto e, se preciso, use **Caching → Configuration → Purge Cache** (Purge Everything) antes de repetir.
 
 ### Passo 7. Vercel (plano Hobby)
 
