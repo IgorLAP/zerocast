@@ -8,6 +8,9 @@
     },
     {
       "path": "./packages/catalog"
+    },
+    {
+      "path": "./tools/media"
     }
   ],
   "compilerOptions": {}
