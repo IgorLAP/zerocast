@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@zerocast/design-system/tokens.css', () => ({}));
 vi.mock('./globals.css', () => ({}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import RootLayout, { metadata } from './layout';
 
