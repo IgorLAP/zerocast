@@ -43,6 +43,24 @@ describe('WatchlistButton', () => {
     expect(mock.apiFetch).toHaveBeenCalledWith('/me/list/sintel', { method: 'DELETE' });
   });
 
+  it('desabilita com aria-busy durante a requisição e limpa o erro no sucesso', async () => {
+    let finish: () => void = () => undefined;
+    mock.apiFetch
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('x'))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<WatchlistButton filmSlug="sintel" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar à minha lista' }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar à minha lista' }));
+    const busy = await screen.findByRole('button', { name: 'Remover da minha lista' });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    finish();
+    await waitFor(() => expect((busy as HTMLButtonElement).disabled).toBe(false));
+  });
+
   it('começa marcado quando o filme já está na lista', async () => {
     mock.apiFetch.mockResolvedValue([item('sintel')]);
     render(<WatchlistButton filmSlug="sintel" />);

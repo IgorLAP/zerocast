@@ -123,6 +123,24 @@ describe('useWatchProgress', () => {
     expect(puts()[1]?.[1]).toEqual(expect.objectContaining({ keepalive: true }));
   });
 
+  it('salva ao desmontar (navegação interna) e ao ocultar a página', async () => {
+    const video = makeVideo();
+    const { unmount } = setup(video);
+    await act(async () => {
+      video.dispatchEvent(new Event('play'));
+    });
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(puts()).toHaveLength(1);
+    expect(puts()[0]?.[1]).toEqual(expect.objectContaining({ keepalive: true }));
+    unmount();
+    expect(puts()).toHaveLength(2);
+    expect(puts()[1]?.[1]).toEqual(expect.objectContaining({ keepalive: true }));
+    vi.restoreAllMocks();
+  });
+
   it('não salva com currentTime 0 ou duração não finita', async () => {
     const zero = makeVideo(0, 1000);
     setup(zero);

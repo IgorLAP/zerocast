@@ -58,16 +58,23 @@ export function useWatchProgress(
       save();
     };
     const onPageHide = () => save(true);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') save(true);
+    };
 
     element.addEventListener('play', onPlay);
     element.addEventListener('pause', onPause);
     window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      // Navegação interna não dispara pagehide: salva ao desmontar.
+      save(true);
       active = false;
       stopTimer();
       element.removeEventListener('play', onPlay);
       element.removeEventListener('pause', onPause);
       window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [video, filmSlug]);
 

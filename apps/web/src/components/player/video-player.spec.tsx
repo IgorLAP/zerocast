@@ -309,6 +309,14 @@ describe('VideoPlayer', () => {
     Reflect.deleteProperty(HTMLMediaElement.prototype, 'readyState');
   });
 
+  it('"Começar do início" cancela a retomada pendente', () => {
+    progress.resumeAt = 754;
+    const { video } = renderPlayer();
+    fireEvent.click(screen.getByRole('button', { name: 'Começar do início' }));
+    fireEvent(video, new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(0);
+  });
+
   it('repassa filmSlug ao hook', () => {
     render(<VideoPlayer src={SRC} poster="p" title="T" subtitles={[]} filmSlug="sintel" />);
     expect(progress.slugs).toContain('sintel');

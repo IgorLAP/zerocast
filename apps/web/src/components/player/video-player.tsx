@@ -46,7 +46,7 @@ export function VideoPlayer({ src, poster, title, subtitles, filmSlug }: Props) 
   // Posiciona uma única vez; depois disso as escolhas do usuário não são disputadas.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || resumeAt === null) return;
+    if (!video || resumeAt === null || dismissed) return;
     if (video.readyState >= 1) {
       video.currentTime = resumeAt;
       return;
@@ -56,7 +56,7 @@ export function VideoPlayer({ src, poster, title, subtitles, filmSlug }: Props) 
     };
     video.addEventListener('loadedmetadata', onMetadata, { once: true });
     return () => video.removeEventListener('loadedmetadata', onMetadata);
-  }, [resumeAt]);
+  }, [resumeAt, dismissed]);
 
   function restart() {
     if (videoRef.current) videoRef.current.currentTime = 0;

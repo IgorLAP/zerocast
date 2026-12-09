@@ -145,3 +145,9 @@ button.danger {
 .prose h2 {
   margin-top: var(--zc-space-5);
 }
+
+.resume-notice,
+.watchlist {
+  margin: var(--zc-space-3) 0;
+  color: var(--zc-color-text-muted);
+}

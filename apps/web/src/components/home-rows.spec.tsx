@@ -40,7 +40,7 @@ describe('HomeRows', () => {
     expect(mock.apiFetch).not.toHaveBeenCalled();
   });
 
-  it('mostra "Continuar assistindo" só com filmes em andamento, mais recentes primeiro', async () => {
+  it('mostra "Continuar assistindo" só com filmes em andamento, na ordem da API', async () => {
     respond([progress('tears-of-steel', 30), progress('sintel', 50), progress('big-buck-bunny', 99)], []);
     render(<HomeRows films={testFilms} />);
     const section = await screen.findByRole('region', { name: 'Continuar assistindo' });
@@ -54,6 +54,16 @@ describe('HomeRows', () => {
     render(<HomeRows films={testFilms} />);
     const section = await screen.findByRole('region', { name: 'Minha lista' });
     expect(section.querySelectorAll('a')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Continuar assistindo' })).toBeNull();
+  });
+
+  it('uma chamada falhando não esconde a outra fileira', async () => {
+    mock.apiFetch.mockImplementation(async (path: string) => {
+      if (path === '/me/progress') throw new Error('x');
+      return [{ filmSlug: 'sintel', addedAt: 'x' }];
+    });
+    render(<HomeRows films={testFilms} />);
+    expect(await screen.findByRole('region', { name: 'Minha lista' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Continuar assistindo' })).toBeNull();
   });
 

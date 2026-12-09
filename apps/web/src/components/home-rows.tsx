@@ -1,7 +1,7 @@
 'use client';
 
 import type { Film, WatchProgress, WatchlistItem } from '@zerocast/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../lib/api/client';
 import { isInProgress } from '../lib/progress';
 import { SESSION_CHANGED_EVENT, hasSessionHint } from '../lib/session-hint';
@@ -35,26 +35,27 @@ function Row({ title, films }: { title: string; films: Film[] }) {
 /** Fileiras personalizadas da home; só aparecem com sessão e depois que a API responde. */
 export function HomeRows({ films }: { films: Film[] }) {
   const [rows, setRows] = useState<Rows | null>(null);
+  const latest = useRef(0);
 
   const refresh = useCallback(() => {
+    const id = ++latest.current;
     if (!hasSessionHint()) {
       setRows(null);
       return;
     }
-    Promise.all([apiFetch<WatchProgress[]>('/me/progress'), apiFetch<WatchlistItem[]>('/me/list')]).then(
-      ([progress, list]) =>
-        setRows({
-          continueWatching: pick(
-            films,
-            progress.filter(isInProgress).map((item) => item.filmSlug),
-          ),
-          list: pick(
-            films,
-            list.map((item) => item.filmSlug),
-          ),
-        }),
-      () => setRows(null),
-    );
+    Promise.allSettled([
+      apiFetch<WatchProgress[]>('/me/progress'),
+      apiFetch<WatchlistItem[]>('/me/list'),
+    ]).then(([progress, list]) => {
+      if (id !== latest.current) return; // resposta de uma busca antiga
+      const continueWatching =
+        progress.status === 'fulfilled'
+          ? pick(films, progress.value.filter(isInProgress).map((item) => item.filmSlug))
+          : [];
+      const saved =
+        list.status === 'fulfilled' ? pick(films, list.value.map((item) => item.filmSlug)) : [];
+      setRows({ continueWatching, list: saved });
+    });
   }, [films]);
 
   useEffect(() => {
