@@ -113,6 +113,15 @@ export class FilmsRepository {
     return rows.length > 0;
   }
 
+  /** Existe e está publicado (progresso e lista aceitam só esses). */
+  async existsPublished(slug: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ slug: films.slug })
+      .from(films)
+      .where(and(eq(films.slug, slug), eq(films.published, true)));
+    return rows.length > 0;
+  }
+
   /** Cria o filme já publicado; slug repetido (inclusive em corrida) → 400 validation_failed. */
   async create(film: Film): Promise<Film> {
     try {
