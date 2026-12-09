@@ -16,6 +16,23 @@ concurrency:
 jobs:
   main:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: zerocast
+          POSTGRES_PASSWORD: zerocast
+          POSTGRES_DB: zerocast
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zerocast"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Os testes da API criam o banco zerocast_test sozinhos neste servidor.
+      TEST_DATABASE_URL: postgres://zerocast:zerocast@localhost:5432/zerocast_test
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,6 +55,40 @@ jobs:
         env:
           # Placeholder: o prerender exige a variável; o valor real é configurado na Vercel.
           NEXT_PUBLIC_MEDIA_BASE_URL: https://media.example.com
+
+  terraform:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            infra:
+              - 'infra/**'
+              - '.github/workflows/ci.yml'
+
+      - if: steps.filter.outputs.infra == 'true'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - if: steps.filter.outputs.infra == 'true'
+        working-directory: infra/terraform
+        run: terraform fmt -check -recursive
+
+      - if: steps.filter.outputs.infra == 'true'
+        working-directory: infra/terraform
+        run: terraform init -backend=false
+
+      - if: steps.filter.outputs.infra == 'true'
+        working-directory: infra/terraform
+        run: terraform validate
 
   e2e:
     needs: main
