@@ -6,6 +6,8 @@ Regra de ouro continua valendo: **custo zero**. Só cotas gratuitas permanentes,
 
 Segredos (connection strings, chaves, tokens, `ORIGIN_SECRET`) **nunca** vão para arquivo versionado nem para o chat. Onde o guia pede para "guardar", use o seu gerenciador de senhas.
 
+**Ordem:** os passos 1 a 7 e o 9 precisam estar feitos **antes de mergear o PR** da fase 2, porque o build do site na Vercel passa a depender da API no ar. O passo 8 pode ser feito a qualquer momento antes do merge; o workflow de deploy só roda a partir da `main`.
+
 Resumo do estado:
 
 | Passo | Quem | Estado |
@@ -16,7 +18,7 @@ Resumo do estado:
 | 4. AWS (perfil local, parâmetros SSM) | Igor | pendente |
 | 5. Build, `terraform init/plan/apply` e conferência no console | Igor | pendente |
 | 6. Plano CloudFront Free | Igor | pendente |
-| 7. Verificação (`curl`) | Igor | pendente |
+| 7. Primeiro deploy (migrações e seed locais) e verificação (`curl`) | Igor | pendente |
 | 8. GitHub (environment `production`) | Igor | pendente |
 | 9. Vercel (`NEXT_PUBLIC_API_BASE_URL`) | Igor | pendente |
 | 10. Conferência de custo | Igor | pendente |
@@ -227,7 +229,24 @@ O provider da AWS (6.74) tem o recurso `aws_pricingplanmanager_subscription`, ma
 
 Atenção: enquanto a distribuição estiver no plano, a AWS impede apagá-la ou trocar a web ACL. Antes de um eventual `terraform destroy`, cancele o plano no console.
 
-### Passo 7. Verificação
+### Passo 7. Primeiro deploy e verificação
+
+#### 7.1 Primeiro deploy: migrações e seed locais
+
+O GitHub só dispara `workflow_dispatch`/`workflow_run` de um workflow que já existe na `main`, então o primeiro deploy **não** passa pelo workflow. O código já foi publicado pelo `terraform apply` (zip de `apps/api/dist/lambda/api.zip`, gerado por `pnpm nx build api`). Falta preparar o banco. No Git Bash, na raiz do repositório, digitando os valores no seu terminal (nunca em arquivo versionado nem no chat):
+
+```bash
+export DATABASE_URL='<connection string direta do Neon>'
+export ADMIN_EMAIL='<e-mail do admin>'
+export ADMIN_INITIAL_PASSWORD='<senha inicial, mínimo 10 caracteres>'
+pnpm nx run api:db:migrate
+pnpm nx run api:db:seed
+unset DATABASE_URL ADMIN_EMAIL ADMIN_INITIAL_PASSWORD
+```
+
+Depois do merge, os deploys vêm do workflow `deploy-api` (automático após o CI na `main`, ou manual por `workflow_dispatch` na `main`).
+
+#### 7.2 Verificação
 
 ```bash
 curl -i https://api.zerocast.dev/health
@@ -238,6 +257,7 @@ Esperado:
 
 - O primeiro responde **200** (pode demorar 1 a 2 s na partida a frio).
 - O segundo, direto na Function URL e sem o cabeçalho secreto, responde **403**.
+- `curl https://api.zerocast.dev/films` devolve os **3 filmes** do catálogo.
 
 Se o primeiro der 403, o `origin_secret` do Terraform difere do parâmetro SSM: refaça o `export TF_VAR_origin_secret=...` do passo 5 e rode `plan`/`apply`. Se der 502/503, veja os logs em **CloudWatch → `/aws/lambda/zerocast-api`** (falta de parâmetro SSM, connection string errada etc.).
 
@@ -245,7 +265,7 @@ Se o primeiro der 403, o `origin_secret` do Terraform difere do parâmetro SSM: 
 
 Em **github.com/IgorLAP/zerocast → Settings → Environments → New environment** `production`:
 
-1. **Deployment branches and tags → Selected branches and tags**: adicione `main` e, até o merge da fase, `fase-2-api-contas` (remova depois do merge).
+1. **Deployment branches and tags → Selected branches and tags**: adicione somente `main`.
 2. **Environment variables**: `AWS_DEPLOY_ROLE_ARN` = valor de `terraform output -raw deploy_role_arn`.
 3. **Environment secrets**:
    - `DATABASE_URL_DIRECT`: connection string **direta** do Neon (passo 1).
