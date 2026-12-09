@@ -1,0 +1,15 @@
+{
+  "name": "api",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/api/src",
+  "projectType": "application",
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --watch --env-file-if-exists=.env.local --import @swc-node/register/esm-register src/main.ts",
+        "cwd": "apps/api"
+      }
+    }
+  }
+}

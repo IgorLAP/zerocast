@@ -1,0 +1,23 @@
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { CsrfGuard } from './common/csrf.guard.js';
+import { OriginSecretGuard } from './common/origin-secret.guard.js';
+import { ENV, type Env } from './config/env.js';
+import { HealthController } from './health/health.controller.js';
+
+@Module({})
+export class AppModule {
+  static register(env: Env): DynamicModule {
+    return {
+      module: AppModule,
+      global: true,
+      controllers: [HealthController],
+      providers: [
+        { provide: ENV, useValue: env },
+        { provide: APP_GUARD, useClass: OriginSecretGuard },
+        { provide: APP_GUARD, useClass: CsrfGuard },
+      ],
+      exports: [ENV],
+    };
+  }
+}

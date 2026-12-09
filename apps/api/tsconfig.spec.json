@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["vitest/globals", "vitest/importMeta", "node"]
+  },
+  "include": ["vitest.config.ts", "src/**/*.ts", "../../vitest.shared.ts"]
+}
