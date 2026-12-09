@@ -20,8 +20,8 @@ variable "origin_secret" {
   sensitive   = true
 
   validation {
-    condition     = length(var.origin_secret) >= 32
-    error_message = "origin_secret deve ter pelo menos 32 caracteres (gere com: openssl rand -hex 32)."
+    condition     = can(regex("^[0-9a-f]{64}$", var.origin_secret))
+    error_message = "origin_secret deve ter 64 caracteres hexadecimais minúsculos (gere com: openssl rand -hex 32)."
   }
 }
 

@@ -9,9 +9,11 @@ data "aws_cloudfront_cache_policy" "caching_disabled" {
 }
 
 # Repassa à API o que ela usa: sessão (cookies), query strings, CSRF (Origin, Content-Type)
-# e o IP do cliente (CloudFront-Viewer-Address). Sem Host: a Function URL exige o próprio domínio.
+# o IP do cliente (CloudFront-Viewer-Address) e o preflight de CORS (Access-Control-Request-*).
+# Sem Host: a Function URL exige o próprio domínio.
 resource "aws_cloudfront_origin_request_policy" "api" {
-  name    = "zerocast-api"
+  name = "zerocast-api"
+  # Campo da AWS: mantido em ASCII, sem acentos.
   comment = "Cookies, query strings e cabecalhos usados pela API (sem Host)"
 
   cookies_config {
@@ -26,7 +28,15 @@ resource "aws_cloudfront_origin_request_policy" "api" {
     header_behavior = "whitelist"
 
     headers {
-      items = ["Origin", "Content-Type", "Accept", "User-Agent", "CloudFront-Viewer-Address"]
+      items = [
+        "Origin",
+        "Content-Type",
+        "Accept",
+        "User-Agent",
+        "CloudFront-Viewer-Address",
+        "Access-Control-Request-Method",
+        "Access-Control-Request-Headers",
+      ]
     }
   }
 }

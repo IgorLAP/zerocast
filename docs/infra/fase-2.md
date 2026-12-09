@@ -36,7 +36,7 @@ Arquivos em `infra/terraform/`:
 | `lambda.tf` | Lambda `zerocast-api` (Node 24, arm64, 512 MB, 10 s, concorrência reservada 5), log group com retenção de 14 dias, papel de execução, Function URL `NONE` e as duas permissões públicas da Function URL. |
 | `ssm.tf` | Permissão da Lambda para ler `/zerocast/api/*` e decifrar com a chave `aws/ssm`. **Não cria os valores.** |
 | `acm.tf` | Certificado de `api.zerocast.dev` em `us-east-1`, validado por DNS no Cloudflare. |
-| `cloudfront.tf` | Distribuição com alias `api.zerocast.dev`, origem na Function URL (`https-only`, cabeçalho `x-origin-secret`), sem cache (`CachingDisabled`) e política de origem própria (todos os cookies e query strings; cabeçalhos `Origin`, `Content-Type`, `Accept`, `User-Agent`, `CloudFront-Viewer-Address`). |
+| `cloudfront.tf` | Distribuição com alias `api.zerocast.dev`, origem na Function URL (`https-only`, cabeçalho `x-origin-secret`), sem cache (`CachingDisabled`) e política de origem própria (todos os cookies e query strings; cabeçalhos `Origin`, `Content-Type`, `Accept`, `User-Agent`, `CloudFront-Viewer-Address`, `Access-Control-Request-Method` e `Access-Control-Request-Headers`, os dois últimos para o preflight de CORS). |
 | `dns.tf` | CNAME `api` → CloudFront (*DNS only*) e os registros do Resend. |
 | `github-oidc.tf` | Provedor OIDC do GitHub e o papel `zerocast-api-deploy` (só `UpdateFunctionCode`, `GetFunction` e `GetFunctionConfiguration` na `zerocast-api`, só para `repo:IgorLAP/zerocast:environment:production`). |
 | `outputs.tf` | `cloudfront_domain_name`, `cloudfront_distribution_id`, `lambda_function_name`, `lambda_function_url`, `deploy_role_arn`. |
@@ -130,6 +130,12 @@ Se der `10`, peça aumento em **Service Quotas → AWS Lambda → Concurrent exe
 
 Todos em **`sa-east-1`**, tipo **SecureString**, tier **Standard** (gratuito), chave KMS padrão **`aws/ssm`** (gratuita). O Terraform não cria os valores para que eles não fiquem no estado.
 
+No Git Bash, comece a sessão com `export MSYS_NO_PATHCONV=1`: sem isso, o Git Bash converte argumentos que começam com `/` (como `/zerocast/api/...`) em caminhos do Windows antes de chegarem ao `aws.exe`.
+
+```bash
+export MSYS_NO_PATHCONV=1
+```
+
 1. Gere e grave o `ORIGIN_SECRET` sem que o valor apareça na tela:
 
 ```bash
@@ -177,15 +183,16 @@ cp terraform.tfvars.example terraform.tfvars  # preencha cloudflare_zone_id e re
 3. Prepare a sessão do terminal (as variáveis somem ao fechar o terminal):
 
 ```bash
+export MSYS_NO_PATHCONV=1   # impede o Git Bash de converter /zerocast/api/... em caminho do Windows
 read -rs -p 'R2 Access Key ID: ' AWS_ACCESS_KEY_ID && echo && export AWS_ACCESS_KEY_ID
 read -rs -p 'R2 Secret Access Key: ' AWS_SECRET_ACCESS_KEY && echo && export AWS_SECRET_ACCESS_KEY
 read -rs -p 'Cloudflare API token (DNS): ' CLOUDFLARE_API_TOKEN && echo && export CLOUDFLARE_API_TOKEN
 aws sso login --profile zerocast
 export TF_VAR_origin_secret=$(aws ssm get-parameter --profile zerocast --region sa-east-1 \
-  --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text)
+  --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text | tr -d '\r')
 ```
 
-   O `origin_secret` vem do próprio SSM, então o valor do cabeçalho do CloudFront é sempre igual ao que a Lambda lê.
+   O `origin_secret` vem do próprio SSM, então o valor do cabeçalho do CloudFront é sempre igual ao que a Lambda lê. O `tr -d '\r'` tira o fim de linha do Windows que o `aws.exe` acrescenta; sem ele, o valor teria um `\r` a mais e o Terraform recusaria a variável (ela precisa ter exatamente 64 caracteres hexadecimais).
 
 4. Rode:
 
@@ -193,6 +200,7 @@ export TF_VAR_origin_secret=$(aws ssm get-parameter --profile zerocast --region 
 terraform init -backend-config=backend.hcl
 terraform plan -out=fase-2.tfplan
 terraform apply fase-2.tfplan
+rm fase-2.tfplan   # o plano salvo contém o origin_secret em claro
 ```
 
    O `plan` deve mostrar só criações (cerca de 20 recursos). O `apply` espera a validação do certificado (alguns minutos) e a criação da distribuição (de 5 a 15 minutos). No fim, ele mostra os outputs; guarde `deploy_role_arn` (passo 8) e `lambda_function_url` (passo 7). Para ver de novo: `terraform output`.
@@ -212,6 +220,7 @@ terraform apply fase-2.tfplan
 O provider da AWS (6.74) tem o recurso `aws_pricingplanmanager_subscription`, mas a assinatura do plano CloudFront exige uma web ACL do WAF entre os recursos. Criada pelo Terraform, essa web ACL seria cobrada por hora até a assinatura entrar em vigor (e para sempre, se a assinatura falhasse). Pelo console, o plano cria e cobre a web ACL de uma vez. Por isso este passo é manual; o Terraform já ignora a web ACL que o plano associa à distribuição (`ignore_changes = [web_acl_id]`).
 
 1. Em **CloudFront → Distributions**, abra a distribuição de `api.zerocast.dev` (ID em `terraform output cloudfront_distribution_id`).
+   Antes de assinar, confira na página do plano de preço que o plano **Free** aceita esta distribuição: origem customizada (a Function URL) e política de requisição de origem própria (`zerocast-api`). Se o console disser que ela não é elegível, ou se o Free não aparecer como opção, **pare aqui e avise o agente/controlador**, com um print da mensagem. Não deixe a distribuição no modelo pago por uso (*pay-as-you-go*) sem avisar: se for preciso, desative a distribuição (**Disable**) até decidirmos.
 2. Procure a seção/aba de **plano de preço** (Pricing plan / Flat-rate plan) e escolha **Free** (US$ 0/mês, 1 milhão de requisições e 100 GB por mês, sem cobrança de excedente). Aceite a criação da web ACL proposta pelo assistente.
 3. Confirme que o plano aparece como **Free** e **ativo**. Tire um print.
 4. Rode `terraform plan` de novo: não deve haver mudanças.
@@ -260,6 +269,6 @@ Alguns dias depois do `apply` e de novo no fim do mês, confira e tire prints:
 
 ## Parte C. Manutenção
 
-- **Rotação do `ORIGIN_SECRET`:** grave um valor novo no SSM (passo 4.4, item 1, com `--overwrite`), refaça o `export TF_VAR_origin_secret=...` e rode `plan`/`apply`. A Lambda só lê o SSM na partida a frio; para forçar uma nova, publique o código de novo (workflow de deploy) ou altere qualquer configuração da função. Durante os minutos da troca, parte das requisições pode receber 403.
+- **Rotação do `ORIGIN_SECRET`:** grave um valor novo no SSM (passo 4.4, item 1, com `--overwrite`), refaça o `export MSYS_NO_PATHCONV=1` e o `export TF_VAR_origin_secret=...` do passo 5 e rode `plan -out=fase-2.tfplan`/`apply fase-2.tfplan`, seguidos de `rm fase-2.tfplan`. A Lambda só lê o SSM na partida a frio; para forçar uma nova, publique o código de novo (workflow de deploy) ou altere qualquer configuração da função. Durante os minutos da troca, parte das requisições pode receber 403.
 - **Código da API:** o Terraform ignora mudanças no pacote (`ignore_changes = [filename, source_code_hash]`); quem publica é o workflow de deploy do GitHub Actions, com o papel `zerocast-api-deploy`.
 - **Atualizar providers:** mude a versão em `versions.tf` e rode `terraform init -upgrade` seguido de `terraform providers lock -platform=linux_amd64 -platform=windows_amd64 -platform=darwin_arm64`; commite o `.terraform.lock.hcl`.
