@@ -6,7 +6,13 @@ import { hashPassword } from '../auth/password.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
-import { sessions as sessionsTable, users, watchProgress, watchlist } from '../db/schema.js';
+import {
+  emailTokens,
+  sessions as sessionsTable,
+  users,
+  watchProgress,
+  watchlist,
+} from '../db/schema.js';
 import { seed } from '../db/seed.js';
 import { testEnv } from '../testing/test-env.js';
 
@@ -47,6 +53,9 @@ describe('DELETE /me', () => {
       .insert(watchProgress)
       .values({ userId: id, filmSlug: 'sintel', positionSeconds: 10, durationSeconds: 100 });
     await db.insert(watchlist).values({ userId: id, filmSlug: 'sintel' });
+    await db
+      .insert(emailTokens)
+      .values({ userId: id, tokenHash: 'h', expiresAt: new Date(Date.now() + 60_000) });
     const res = await del({ password: PASSWORD }, cookie);
     expect(res.status).toBe(204);
     expect((res.headers['set-cookie'] as unknown as string[]).join('\n')).toMatch(
@@ -56,6 +65,7 @@ describe('DELETE /me', () => {
     expect(await db.select().from(sessionsTable)).toHaveLength(0);
     expect(await db.select().from(watchProgress)).toHaveLength(0);
     expect(await db.select().from(watchlist)).toHaveLength(0);
+    expect(await db.select().from(emailTokens)).toHaveLength(0);
   });
 
   it('senha errada → 401 invalid_credentials e a conta fica', async () => {

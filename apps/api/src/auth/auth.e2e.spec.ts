@@ -9,6 +9,8 @@ import { resetDb } from '../../test/setup-db.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
 import { emailTokens, users } from '../db/schema.js';
+import { Logger } from '@nestjs/common';
+import { AuthService } from './auth.service.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { testEnv } from '../testing/test-env.js';
 
@@ -25,6 +27,7 @@ describe('auth', () => {
     app = await createApp(testEnv({ mailer: 'file', mailOutboxFile: outbox }));
     db = app.get<Database>(DB);
     await resetDb(db);
+    app.get(AuthService, { strict: false }).registerMinResponseMs = 0;
   });
   afterEach(async () => {
     await app.close();
@@ -109,6 +112,17 @@ describe('auth', () => {
       expect((await register('c@d.co', { password: 'x'.repeat(128) })).status).toBe(202);
     });
 
+    it('toda resposta de cadastro espera o piso, com e-mail novo ou já existente', async () => {
+      const floor = 300;
+      app.get(AuthService, { strict: false }).registerMinResponseMs = floor;
+      for (const email of ['novo@x.co', 'novo@x.co']) {
+        const started = Date.now();
+        expect((await register(email)).status).toBe(202);
+        expect(Date.now() - started).toBeGreaterThanOrEqual(floor - 10);
+      }
+      expect(emails()).toHaveLength(1);
+    });
+
     it('6º cadastro do mesmo IP em 1 h → 429', async () => {
       for (let i = 0; i < 5; i++) expect((await register(`u${i}@x.co`)).status).toBe(202);
       const res = await register('u6@x.co');
@@ -119,9 +133,11 @@ describe('auth', () => {
     it('falha do e-mail é registrada e o cadastro segue 202', async () => {
       const mailer = app.get<Mailer>(MAILER, { strict: false });
       vi.spyOn(mailer, 'sendConfirmation').mockRejectedValue(new Error('smtp fora'));
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       const res = await register();
       expect(res.status).toBe(202);
       expect(res.body).toEqual({});
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('smtp fora'));
       expect(await db.select().from(users)).toHaveLength(1);
     });
   });
@@ -206,6 +222,20 @@ describe('auth', () => {
       expect(
         (await post('/auth/confirm', { token: tokenOf(emails()[1]!.confirmUrl) })).status,
       ).toBe(200);
+    });
+
+    it('falha do e-mail no reenvio: 202, registra e o link antigo continua valendo', async () => {
+      await register();
+      const first = tokenOf(emails()[0]!.confirmUrl);
+      const login = await post('/auth/login', { email: 'foo@example.com', password: PASSWORD });
+      const mailer = app.get<Mailer>(MAILER, { strict: false });
+      vi.spyOn(mailer, 'sendConfirmation').mockRejectedValue(new Error('smtp fora'));
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const res = await post('/auth/resend-confirmation', {}, sessionCookie(login));
+      expect(res.status).toBe(202);
+      expect(logged).toHaveBeenCalledTimes(1);
+      vi.restoreAllMocks();
+      expect((await post('/auth/confirm', { token: first })).status).toBe(200);
     });
 
     it('já confirmado: 202 sem enviar', async () => {
