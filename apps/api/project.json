@@ -18,6 +18,13 @@
         "cwd": "apps/api"
       }
     },
+    "db:seed": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --env-file-if-exists=.env.local --import @swc-node/register/esm-register src/db/seed.ts",
+        "cwd": "apps/api"
+      }
+    },
     "db:generate": {
       "executor": "nx:run-commands",
       "options": {

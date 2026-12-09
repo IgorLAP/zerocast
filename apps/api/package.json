@@ -29,6 +29,8 @@
     }
   },
   "dependencies": {
-    "@zerocast/contracts": "workspace:*"
+    "@zerocast/catalog": "workspace:*",
+    "@zerocast/contracts": "workspace:*",
+    "hash-wasm": "4.13.0"
   }
 }

@@ -4,6 +4,7 @@ import { CsrfGuard } from './common/csrf.guard.js';
 import { OriginSecretGuard } from './common/origin-secret.guard.js';
 import { ENV, type Env } from './config/env.js';
 import { DbModule } from './db/db.module.js';
+import { FilmsModule } from './films/films.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Module({})
@@ -12,7 +13,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule],
+      imports: [DbModule, FilmsModule],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },

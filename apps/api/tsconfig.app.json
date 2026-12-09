@@ -15,6 +15,9 @@
   "references": [
     {
       "path": "../../packages/contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/catalog/tsconfig.lib.json"
     }
   ]
 }
