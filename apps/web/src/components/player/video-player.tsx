@@ -1,8 +1,10 @@
 'use client';
 
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { formatTimestamp } from '../../lib/progress';
 import { QualitySelect } from './quality-select';
 import { useHls } from './use-hls';
+import { useWatchProgress } from './use-watch-progress';
 
 interface Subtitle {
   src: string;
@@ -16,6 +18,7 @@ interface Props {
   poster: string;
   title: string;
   subtitles: Subtitle[];
+  filmSlug?: string;
 }
 
 const SEEK_SECONDS = 5;
@@ -33,10 +36,32 @@ function toggleFullscreen(video: HTMLVideoElement) {
   }
 }
 
-export function VideoPlayer({ src, poster, title, subtitles }: Props) {
+export function VideoPlayer({ src, poster, title, subtitles, filmSlug }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const defaultTrackRef = useRef<HTMLTrackElement | null>(null);
   const { levels, currentLevel, setLevel, error } = useHls(videoRef, src);
+  const { resumeAt } = useWatchProgress(videoRef, filmSlug);
+  const [dismissed, setDismissed] = useState(false);
+
+  // Posiciona uma única vez; depois disso as escolhas do usuário não são disputadas.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || resumeAt === null) return;
+    if (video.readyState >= 1) {
+      video.currentTime = resumeAt;
+      return;
+    }
+    const onMetadata = () => {
+      video.currentTime = resumeAt;
+    };
+    video.addEventListener('loadedmetadata', onMetadata, { once: true });
+    return () => video.removeEventListener('loadedmetadata', onMetadata);
+  }, [resumeAt]);
+
+  function restart() {
+    if (videoRef.current) videoRef.current.currentTime = 0;
+    setDismissed(true);
+  }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const video = videoRef.current;
@@ -109,6 +134,14 @@ export function VideoPlayer({ src, poster, title, subtitles }: Props) {
         ))}
       </video>
       <QualitySelect levels={levels} value={currentLevel} onChange={setLevel} />
+      {resumeAt !== null && !dismissed && (
+        <p className="resume-notice">
+          <span>Continuando de {formatTimestamp(resumeAt)}</span>{' '}
+          <button type="button" className="link-button" onClick={restart}>
+            Começar do início
+          </button>
+        </p>
+      )}
       {error && <p role="alert">{error.message}</p>}
     </div>
   );

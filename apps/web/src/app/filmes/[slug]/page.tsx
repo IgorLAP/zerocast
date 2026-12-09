@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import { WatchlistButton } from '../../../components/watchlist-button';
 import { FilmAttribution } from '../../../components/film-attribution';
 import { VideoPlayer } from '../../../components/player/video-player';
 import { fetchFilm, fetchFilms } from '../../../lib/api/films';
@@ -38,6 +39,7 @@ export default async function FilmPage({ params }: Props) {
         src={mediaUrl(film.masterPath)}
         poster={mediaUrl(film.posterPath)}
         title={film.title}
+        filmSlug={film.slug}
         subtitles={film.subtitles.map(({ lang, label, path, default: isDefault }) => ({
           src: mediaUrl(path),
           lang,
@@ -49,6 +51,7 @@ export default async function FilmPage({ params }: Props) {
       <p className="muted">
         <span>{film.year}</span> · <span>{Math.floor(film.durationSeconds / 60)} min</span>
       </p>
+      <WatchlistButton filmSlug={film.slug} />
       <p>{film.synopsis}</p>
       <FilmAttribution license={film.license} />
     </article>
