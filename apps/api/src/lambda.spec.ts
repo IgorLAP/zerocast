@@ -1,13 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const listen = vi.fn();
 const createApp = vi.fn();
 const loadSecretsFromSsm = vi.fn();
 
 vi.mock('./create-app.js', () => ({ createApp }));
 vi.mock('./config/ssm.js', () => ({ loadSecretsFromSsm }));
 
-function event(path = '/health') {
+function event(path = '/health'): APIGatewayProxyEventV2 {
   return {
     version: '2.0',
     routeKey: '$default',
@@ -30,42 +30,50 @@ function event(path = '/health') {
   };
 }
 
+const context = {} as Context;
+const noop = () => undefined;
+
 async function freshHandler() {
   vi.resetModules();
   return (await import('./lambda.js')).handler;
 }
 
+async function realApp() {
+  const { Controller, Get, Module } = await import('@nestjs/common');
+  const { NestFactory } = await import('@nestjs/core');
+  @Controller('health')
+  class C {
+    @Get() get() {
+      return { status: 'ok' };
+    }
+  }
+  @Module({ controllers: [C] })
+  class M {}
+  const app = await NestFactory.create(M, { logger: false });
+  await app.init();
+  return app;
+}
+
 describe('handler da Lambda', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     createApp.mockReset();
     loadSecretsFromSsm.mockReset();
-    listen.mockReset();
-    const { Controller, Get, Module } = await import('@nestjs/common');
-    const { NestFactory } = await import('@nestjs/core');
-    @Controller('health')
-    class C {
-      @Get() get() {
-        return { status: 'ok' };
-      }
-    }
-    @Module({ controllers: [C] })
-    class M {}
-    createApp.mockImplementation(async () => {
-      const app = await NestFactory.create(M, { logger: false });
-      await app.init();
-      return app;
-    });
-    process.env.DATABASE_URL = 'postgres://x';
-    process.env.APP_BASE_URL = 'http://localhost:3000';
-    process.env.CORS_ORIGINS = 'http://localhost:3000';
-    delete process.env.SSM_PREFIX;
+    createApp.mockImplementation(realApp);
+    vi.stubEnv('DATABASE_URL', 'postgres://x');
+    vi.stubEnv('APP_BASE_URL', 'http://localhost:3000');
+    vi.stubEnv('CORS_ORIGINS', 'http://localhost:3000');
+    vi.stubEnv('SSM_PREFIX', '');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('inicializa o app uma só vez mesmo com invocações concorrentes', async () => {
     const handler = await freshHandler();
     const [a, b] = await Promise.all([
-      handler(event() as never, {} as never, () => undefined),
-      handler(event() as never, {} as never, () => undefined),
+      handler(event(), context, noop),
+      handler(event(), context, noop),
     ]);
     expect(a).toMatchObject({ statusCode: 200 });
     expect(b).toMatchObject({ statusCode: 200 });
@@ -74,12 +82,28 @@ describe('handler da Lambda', () => {
   });
 
   it('carrega os segredos do SSM quando SSM_PREFIX existe', async () => {
-    process.env.SSM_PREFIX = '/zerocast/api/';
-    delete process.env.DATABASE_URL;
+    vi.stubEnv('SSM_PREFIX', '/zerocast/api/');
+    vi.stubEnv('DATABASE_URL', '');
     loadSecretsFromSsm.mockResolvedValue({ DATABASE_URL: 'postgres://ssm' });
     const handler = await freshHandler();
-    await handler(event() as never, {} as never, () => undefined);
+    await handler(event(), context, noop);
     expect(loadSecretsFromSsm).toHaveBeenCalledWith('/zerocast/api/');
     expect(process.env.DATABASE_URL).toBe('postgres://ssm');
+  });
+
+  it('tenta inicializar de novo depois de uma falha na partida', async () => {
+    createApp.mockRejectedValueOnce(new Error('banco fora do ar'));
+    const handler = await freshHandler();
+    await expect(handler(event(), context, noop)).rejects.toThrow('banco fora do ar');
+    await expect(handler(event(), context, noop)).resolves.toMatchObject({ statusCode: 200 });
+    expect(createApp).toHaveBeenCalledTimes(2);
+  });
+
+  it('não reinicializa quando o erro vem da requisição', async () => {
+    const handler = await freshHandler();
+    await handler(event(), context, noop);
+    await expect(handler(null as never, context, noop)).rejects.toThrow();
+    await expect(handler(event(), context, noop)).resolves.toMatchObject({ statusCode: 200 });
+    expect(createApp).toHaveBeenCalledTimes(1);
   });
 });

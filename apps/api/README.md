@@ -20,3 +20,7 @@ node --env-file=.env.local -e "import('./dist/lambda/index.mjs').then(async ({ h
 ```
 
 Esperado: `200 3 filmes`. Sem `SSM_PREFIX` no ambiente, nenhum segredo é buscado no SSM.
+
+Se o build falhar dizendo que o bundle contém código da extensão Console Ninja, a extensão do
+editor injetou um hook no `node_modules` (por exemplo em `@nestjs/core/index.js`). Desative o hook
+de Node da extensão e rode `pnpm install --force` na raiz antes de `pnpm nx run api:build`.

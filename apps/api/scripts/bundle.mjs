@@ -37,19 +37,6 @@ const swcDecorators = {
   },
 };
 
-// Extensões de editor (ex.: Console Ninja) injetam um bloco build-hook em arquivos do node_modules;
-// ele não pode entrar no pacote da Lambda.
-const stripEditorHooks = {
-  name: 'strip-editor-hooks',
-  setup(b) {
-    b.onLoad({ filter: /@nestjs[\\/]core[\\/]index\.js$/ }, async ({ path }) => {
-      const source = await readFile(path, 'utf8');
-      const hook = /\/\* build-hook-start \*\/[\s\S]*?\/\* build-hook-end \*\//g;
-      return { contents: source.replace(hook, ''), loader: 'js' };
-    });
-  },
-};
-
 await rm(outDir, { recursive: true, force: true });
 await mkdir(outDir, { recursive: true });
 
@@ -74,17 +61,23 @@ await build({
     'pg-native',
     '@aws-sdk/*',
   ],
-  plugins: [stripEditorHooks, swcDecorators],
+  plugins: [swcDecorators],
   logLevel: 'warning',
 });
 
 const { size } = await stat(outFile);
+const bundle = await readFile(outFile, 'utf8');
+if (/console-ninja/i.test(bundle)) {
+  throw new Error(
+    'O bundle contém código da extensão Console Ninja (injetado no node_modules). Desative o hook de Node da extensão e rode "pnpm install --force" antes de gerar o pacote.',
+  );
+}
 if (size > MAX_BYTES) {
   throw new Error(`index.mjs com ${(size / 1048576).toFixed(1)} MB passa do limite de 10 MB`);
 }
 
 const zip = new yazl.ZipFile();
-zip.addFile(outFile, 'index.mjs');
+zip.addFile(outFile, 'index.mjs', { mtime: new Date(0) });
 zip.end();
 await pipeline(zip.outputStream, createWriteStream(zipFile));
 
