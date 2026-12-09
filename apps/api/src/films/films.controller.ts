@@ -21,7 +21,7 @@ export class FilmsController {
     @Param('slug') slug: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Film> {
-    const film = await this.films.findBySlug(slug);
+    const film = await this.films.findPublishedBySlug(slug);
     if (!film) {
       throw new HttpException(
         { code: 'not_found', message: 'Filme não encontrado.' },

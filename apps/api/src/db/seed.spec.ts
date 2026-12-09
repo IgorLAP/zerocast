@@ -29,7 +29,7 @@ describe('seed', () => {
     expect(all[0]?.passwordHash).toBe(first?.passwordHash);
   });
 
-  it('atualiza metadados de filmes existentes e republica', async () => {
+  it('atualiza metadados de filmes existentes sem republicar', async () => {
     const { db } = handle;
     await seed(db, {});
     await db
@@ -38,7 +38,7 @@ describe('seed', () => {
       .where(eq(films.slug, 'sintel'));
     await seed(db, {});
     const [sintel] = await db.select().from(films).where(eq(films.slug, 'sintel'));
-    expect(sintel).toMatchObject({ title: 'Sintel', published: true });
+    expect(sintel).toMatchObject({ title: 'Sintel', published: false });
   });
 
   it('não cria admin sem e-mail ou senha', async () => {

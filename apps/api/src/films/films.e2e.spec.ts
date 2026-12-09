@@ -48,6 +48,13 @@ describe('films', () => {
     expect(res.body).toEqual(listFilms().find((f) => f.slug === 'sintel'));
   });
 
+  it('GET /films/:slug devolve 404 para filme não publicado', async () => {
+    await db.update(films).set({ published: false }).where(eq(films.slug, 'sintel'));
+    const res = await request(app.getHttpServer()).get('/films/sintel');
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ code: 'not_found', message: 'Filme não encontrado.' });
+  });
+
   it('GET /films/:slug devolve 404 not_found', async () => {
     const res = await request(app.getHttpServer()).get('/films/nao-existe');
     expect(res.status).toBe(404);

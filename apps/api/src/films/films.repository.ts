@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Film, SubtitleTrack, UpdateFilmRequest } from '@zerocast/contracts';
-import { asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
 import { filmSubtitles, films } from '../db/schema.js';
 
@@ -21,13 +21,13 @@ function toFilm(row: FilmRow, subtitles: SubtitleRow[]): Film {
     synopsis: row.synopsis,
     year: row.year,
     durationSeconds: row.durationSeconds,
-    posterPath: row.posterPath ?? '',
-    masterPath: row.masterPath ?? '',
+    posterPath: row.posterPath,
+    masterPath: row.masterPath,
     subtitles: subtitles.map(toSubtitle),
     license: {
-      name: row.licenseName ?? '',
-      url: row.licenseUrl ?? '',
-      credit: row.licenseCredit ?? '',
+      name: row.licenseName,
+      url: row.licenseUrl,
+      credit: row.licenseCredit,
     },
   };
 }
@@ -63,12 +63,12 @@ async function replaceSubtitles(tx: Tx, slug: string, subtitles: SubtitleTrack[]
   );
 }
 
-/** Grava (insere ou atualiza) um filme completo, publicado, com suas legendas. */
+/** Grava um filme completo e suas legendas; filme novo nasce publicado, o existente mantém `published`. */
 export async function upsertFilm(tx: Tx, film: Film): Promise<void> {
-  const columns = { ...toColumns(film), published: true, updatedAt: new Date() };
+  const columns = { ...toColumns(film), updatedAt: new Date() };
   await tx
     .insert(films)
-    .values({ slug: film.slug, ...columns } as typeof films.$inferInsert)
+    .values({ slug: film.slug, ...columns, published: true } as typeof films.$inferInsert)
     .onConflictDoUpdate({ target: films.slug, set: columns });
   await replaceSubtitles(tx, film.slug, film.subtitles);
 }
@@ -87,8 +87,18 @@ export class FilmsRepository {
     return this.withSubtitles(rows);
   }
 
+  /** Qualquer estado (rotas administrativas). */
   async findBySlug(slug: string): Promise<Film | null> {
     const rows = await this.db.select().from(films).where(eq(films.slug, slug));
+    return (await this.withSubtitles(rows))[0] ?? null;
+  }
+
+  /** Só filmes publicados (rotas públicas). */
+  async findPublishedBySlug(slug: string): Promise<Film | null> {
+    const rows = await this.db
+      .select()
+      .from(films)
+      .where(and(eq(films.slug, slug), eq(films.published, true)));
     return (await this.withSubtitles(rows))[0] ?? null;
   }
 

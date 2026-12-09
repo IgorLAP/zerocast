@@ -18,6 +18,11 @@ describe('schema', () => {
       synopsis: 's',
       year: 2010,
       durationSeconds: 888,
+      posterPath: 'p',
+      masterPath: 'm',
+      licenseName: 'CC BY 3.0',
+      licenseUrl: 'https://example.com',
+      licenseCredit: 'c',
     });
   });
   afterAll(() => pool.end());
