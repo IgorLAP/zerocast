@@ -10,6 +10,20 @@
         "command": "node --watch --env-file-if-exists=.env.local --import @swc-node/register/esm-register src/main.ts",
         "cwd": "apps/api"
       }
+    },
+    "db:migrate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --env-file-if-exists=.env.local --import @swc-node/register/esm-register src/db/migrate.ts",
+        "cwd": "apps/api"
+      }
+    },
+    "db:generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "drizzle-kit generate",
+        "cwd": "apps/api"
+      }
     }
   }
 }
