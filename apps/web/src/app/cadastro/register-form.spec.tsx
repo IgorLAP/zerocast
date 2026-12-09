@@ -44,6 +44,7 @@ describe('RegisterForm', () => {
         'Enviamos um link de confirmação para ana@example.com. Ele vale por 24 horas.',
       ),
     ).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('status'));
     expect(apiFetch).toHaveBeenCalledWith('/auth/register', {
       method: 'POST',
       json: { email: 'ana@example.com', password: 'senha-bem-longa', acceptedPrivacy: true },

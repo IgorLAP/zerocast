@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageTitle } from '../components/page-title';
 import { fetchFilms } from '../lib/api/films';
 import { FilmCard } from '../components/film-card';
 
@@ -10,7 +11,7 @@ export default async function Home() {
   const films = await fetchFilms();
   return (
     <>
-      <h1>Catálogo</h1>
+      <PageTitle>Catálogo</PageTitle>
       <ul className="film-grid">
         {films.map((film) => (
           <li key={film.slug}>

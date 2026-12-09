@@ -63,7 +63,12 @@ describe('AccountPage', () => {
     mock.apiFetch.mockResolvedValueOnce({});
     render(<AccountPage />);
     expect(await screen.findByText('E-mail não confirmado')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Reenviar e-mail de confirmação' }));
+    const button: HTMLButtonElement = screen.getByRole('button', {
+      name: 'Reenviar e-mail de confirmação',
+    });
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
     expect(await screen.findByText('Enviamos um novo link de confirmação.')).toBeTruthy();
     expect(mock.apiFetch).toHaveBeenLastCalledWith('/auth/resend-confirmation', { method: 'POST' });
   });

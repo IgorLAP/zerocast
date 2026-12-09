@@ -15,6 +15,7 @@ export function AccountPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [resendError, setResendError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,12 +33,15 @@ export function AccountPage() {
   }, [router]);
 
   async function resend() {
+    setResending(true);
     setResendError(null);
     try {
       await apiFetch('/auth/resend-confirmation', { method: 'POST' });
       setResendMessage('Enviamos um novo link de confirmação.');
     } catch (e) {
       setResendError(errorMessage(e));
+    } finally {
+      setResending(false);
     }
   }
 
@@ -80,7 +84,7 @@ export function AccountPage() {
         <dd>{me.emailConfirmed ? 'E-mail confirmado' : 'E-mail não confirmado'}</dd>
       </dl>
       {!me.emailConfirmed && !resendMessage && (
-        <button type="button" onClick={resend}>
+        <button type="button" onClick={resend} disabled={resending} aria-busy={resending}>
           Reenviar e-mail de confirmação
         </button>
       )}

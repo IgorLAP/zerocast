@@ -27,7 +27,7 @@ async function toError(response: Response): Promise<ApiClientError> {
   return new ApiClientError(response.status, body?.code ?? 'internal', message);
 }
 
-/** Chamada à API com cookies; 204 → `undefined`; não-2xx → `ApiClientError`; 401 limpa a dica de sessão. */
+/** Chamada à API com cookies; 204 → `undefined`; não-2xx → `ApiClientError`; 401 `unauthenticated` limpa a dica de sessão. */
 export async function apiFetch<T = unknown>(path: string, init: ApiInit = {}): Promise<T> {
   const { json, headers, ...rest } = init;
   const finalHeaders = new Headers(headers);
@@ -50,8 +50,10 @@ export async function apiFetch<T = unknown>(path: string, init: ApiInit = {}): P
   }
 
   if (!response.ok) {
-    if (response.status === 401) clearSessionHint();
-    throw await toError(response);
+    const error = await toError(response);
+    // Só a sessão inválida derruba a dica; 401 de senha errada (invalid_credentials) não.
+    if (error.status === 401 && error.code === 'unauthenticated') clearSessionHint();
+    throw error;
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

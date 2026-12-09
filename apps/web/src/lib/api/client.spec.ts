@@ -79,6 +79,16 @@ describe('apiFetch', () => {
     expect(clearSessionHint).toHaveBeenCalledOnce();
   });
 
+  it('401 de senha incorreta (invalid_credentials) mantém a dica de sessão', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(401, { statusCode: 401, code: 'invalid_credentials', message: 'Senha incorreta.' }),
+    );
+    await expect(apiFetch('/me', { method: 'DELETE', json: { password: 'x' } })).rejects.toMatchObject({
+      code: 'invalid_credentials',
+    });
+    expect(clearSessionHint).not.toHaveBeenCalled();
+  });
+
   it('erro sem corpo JSON vira erro interno genérico', async () => {
     fetchMock.mockResolvedValue(new Response('boom', { status: 502 }));
     await expect(apiFetch('/x')).rejects.toMatchObject({
