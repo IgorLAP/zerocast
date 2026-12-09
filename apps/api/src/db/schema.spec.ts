@@ -39,7 +39,9 @@ describe('schema', () => {
 
   it('rejeita e-mail duplicado', async () => {
     await newUser();
-    await expect(newUser()).rejects.toThrow();
+    await expect(newUser()).rejects.toMatchObject({
+      cause: { code: '23505' },
+    });
   });
 
   it('atualiza o progresso duplicado com onConflictDoUpdate', async () => {

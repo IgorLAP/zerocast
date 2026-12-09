@@ -1,25 +1,24 @@
-import { Global, Module } from '@nestjs/common';
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import pg from 'pg';
-import { ENV, type Env } from '../config/env.js';
-import * as schema from './schema.js';
+import { Global, Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { ENV } from '../config/env.js';
+import { createDatabase, type DatabaseHandle } from './create-database.js';
+
+export type { Database } from './create-database.js';
 
 export const DB = Symbol('DB');
-export type Database = NodePgDatabase<typeof schema>;
-
-/** Pool com `max: 1` na Lambda (produção); `ssl` quando a URL pede `sslmode=require`. */
-export function createDatabase(env: Pick<Env, 'databaseUrl' | 'nodeEnv'>): Database {
-  const pool = new pg.Pool({
-    connectionString: env.databaseUrl,
-    max: env.nodeEnv === 'production' ? 1 : 10,
-    ssl: env.databaseUrl.includes('sslmode=require') ? true : undefined,
-  });
-  return drizzle(pool, { schema });
-}
+const DB_HANDLE = Symbol('DB_HANDLE');
 
 @Global()
 @Module({
-  providers: [{ provide: DB, inject: [ENV], useFactory: createDatabase }],
+  providers: [
+    { provide: DB_HANDLE, inject: [ENV], useFactory: createDatabase },
+    { provide: DB, inject: [DB_HANDLE], useFactory: (handle: DatabaseHandle) => handle.db },
+  ],
   exports: [DB],
 })
-export class DbModule {}
+export class DbModule implements OnApplicationShutdown {
+  constructor(@Inject(DB_HANDLE) private readonly handle: DatabaseHandle) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.handle.pool.end();
+  }
+}

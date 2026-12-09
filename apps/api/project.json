@@ -21,7 +21,7 @@
     "db:generate": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "drizzle-kit generate",
+        "command": "node --env-file-if-exists=.env.local ../../node_modules/drizzle-kit/bin.cjs generate",
         "cwd": "apps/api"
       }
     }

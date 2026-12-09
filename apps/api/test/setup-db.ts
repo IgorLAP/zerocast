@@ -26,6 +26,9 @@ export async function resetDb(db: NodePgDatabase<Record<string, unknown>>): Prom
 export default async function setup(): Promise<void> {
   const url = new URL(TEST_DATABASE_URL);
   const name = url.pathname.slice(1);
+  if (!/^[a-z0-9_]+$/.test(name)) {
+    throw new Error(`Nome de banco de teste inválido: ${name}`);
+  }
   url.pathname = '/postgres';
   const admin = new pg.Client({ connectionString: url.toString() });
   await admin.connect();
