@@ -1,14 +1,20 @@
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testFilms } from '../lib/api/test-films';
+
+const fetchFilms = vi.hoisted(() => vi.fn());
+vi.mock('../lib/api/films', () => ({ fetchFilms }));
+
 import Home, { metadata } from './page';
 
 describe('catálogo', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_MEDIA_BASE_URL', 'https://m.ex');
+    fetchFilms.mockResolvedValue(testFilms);
   });
 
-  it('renderiza um link por filme com pôster e destino /filmes/<slug>', () => {
-    render(<Home />);
+  it('renderiza um link por filme com pôster e destino /filmes/<slug>', async () => {
+    render(await Home());
     const esperados = [
       ['Big Buck Bunny', 'big-buck-bunny'],
       ['Sintel', 'sintel'],

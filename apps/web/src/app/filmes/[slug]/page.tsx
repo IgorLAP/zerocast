@@ -1,22 +1,23 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getFilm, listFilms } from '@zerocast/catalog';
 import Link from 'next/link';
 import { FilmAttribution } from '../../../components/film-attribution';
 import { VideoPlayer } from '../../../components/player/video-player';
+import { fetchFilm, fetchFilms } from '../../../lib/api/films';
 import { mediaUrl } from '../../../lib/media-url';
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const dynamicParams = false;
+export const revalidate = 300;
+export const dynamicParams = true;
 
-export function generateStaticParams() {
-  return listFilms().map(({ slug }) => ({ slug }));
+export async function generateStaticParams() {
+  return (await fetchFilms()).map(({ slug }) => ({ slug }));
 }
 
 async function loadFilm(params: Props['params']) {
   const { slug } = await params;
-  return getFilm(slug) ?? notFound();
+  return (await fetchFilm(slug)) ?? notFound();
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

@@ -28,7 +28,6 @@
     }
   },
   "dependencies": {
-    "@zerocast/catalog": "workspace:*",
     "@zerocast/contracts": "workspace:*",
     "@zerocast/design-system": "workspace:*"
   }

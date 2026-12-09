@@ -55,6 +55,9 @@ jobs:
         env:
           # Placeholder: o prerender exige a variável; o valor real é configurado na Vercel.
           NEXT_PUBLIC_MEDIA_BASE_URL: https://media.example.com
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:9
+          # Só no CI: o build não tem API real e segue com catálogo vazio.
+          CATALOG_BUILD_FALLBACK: 1
 
   terraform:
     runs-on: ubuntu-latest

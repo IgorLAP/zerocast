@@ -8,6 +8,12 @@ const notFound = vi.hoisted(() =>
 );
 vi.mock('next/navigation', () => ({ notFound }));
 
+import { testFilms } from '../../../lib/api/test-films';
+
+const fetchFilm = vi.hoisted(() => vi.fn());
+const fetchFilms = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api/films', () => ({ fetchFilm, fetchFilms }));
+
 import FilmPage, { generateMetadata, generateStaticParams } from './page';
 
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
@@ -16,10 +22,14 @@ describe('página do filme', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_MEDIA_BASE_URL', 'https://m.ex');
     notFound.mockClear();
+    fetchFilms.mockResolvedValue(testFilms);
+    fetchFilm.mockImplementation(
+      async (slug: string) => testFilms.find((f) => f.slug === slug) ?? null,
+    );
   });
 
-  it('generateStaticParams retorna os 3 slugs', () => {
-    expect(generateStaticParams()).toEqual([
+  it('generateStaticParams retorna os 3 slugs', async () => {
+    expect(await generateStaticParams()).toEqual([
       { slug: 'big-buck-bunny' },
       { slug: 'sintel' },
       { slug: 'tears-of-steel' },

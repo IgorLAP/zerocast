@@ -1,15 +1,18 @@
 import type { Metadata } from 'next';
-import { listFilms } from '@zerocast/catalog';
+import { fetchFilms } from '../lib/api/films';
 import { FilmCard } from '../components/film-card';
 
 export const metadata: Metadata = { title: 'Catálogo' };
 
-export default function Home() {
+export const revalidate = 300;
+
+export default async function Home() {
+  const films = await fetchFilms();
   return (
     <>
       <h1>Catálogo</h1>
       <ul className="film-grid">
-        {listFilms().map((film) => (
+        {films.map((film) => (
           <li key={film.slug}>
             <FilmCard film={film} />
           </li>
