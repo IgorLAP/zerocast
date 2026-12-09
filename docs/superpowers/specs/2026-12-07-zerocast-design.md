@@ -6,6 +6,8 @@
 - **Autor:** Igor Pedrosa (com Claude)
 - **Status:** revisado (leitura por um revisor independente), aguardando aprovação do Igor
 
+> **Mudança de rumo em 2026-12-09:** o upload aberto a usuários cadastrados (§3.4 e partes de §2, §3.1, §3.5, §4.3 e §7) foi substituído por uma **demonstração do pipeline** com clipes já armazenados, e as contas passam a servir a "continuar assistindo" e "minha lista". A nova ordem das fases e o desenho da fase 2 estão em [2026-12-09-zerocast-fase-2-design.md](2026-12-09-zerocast-fase-2-design.md) (§1). Onde houver conflito, vale o documento mais novo.
+
 Convenção deste documento: itens marcados **[decisão do Claude]** foram escolhas minhas durante o design, não confirmadas explicitamente pelo Igor — revisar. O resto foi decidido pelo Igor na conversa.
 
 ---
