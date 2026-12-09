@@ -23,3 +23,7 @@ export interface Film {
   subtitles: SubtitleTrack[];
   license: FilmLicense;
 }
+
+export type CreateFilmRequest = Film;
+
+export type UpdateFilmRequest = Partial<Omit<Film, 'slug'>>;
