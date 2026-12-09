@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import { BadRequestException, type INestApplication } from '@nestjs/common';
 import { listFilms } from '@zerocast/catalog';
 import type { Film } from '@zerocast/contracts';
 import { eq } from 'drizzle-orm';
@@ -86,6 +86,17 @@ describe('films', () => {
       expect(await repo.create(novo)).toEqual(novo);
       expect(await repo.exists('novo')).toBe(true);
       expect(await repo.findBySlug('novo')).toEqual(novo);
+    });
+
+    it('create com slug repetido → 400 validation_failed e não sobrescreve', async () => {
+      await repo.create(novo);
+      const error = await repo.create({ ...novo, title: 'Trocado' }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toEqual({
+        code: 'validation_failed',
+        message: 'Já existe um filme com esse slug.',
+      });
+      expect((await repo.findBySlug('novo'))?.title).toBe('Novo');
     });
 
     it('update altera campos e substitui legendas', async () => {

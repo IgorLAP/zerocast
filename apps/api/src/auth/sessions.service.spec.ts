@@ -33,10 +33,9 @@ describe('SessionsService', () => {
     const { token, expiresAt } = await service.create(userId);
     expect(expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * DAY);
     expect(await service.resolve(token)).toEqual({
-      id: userId,
-      email: 'a@b.co',
-      role: 'user',
-      emailConfirmed: true,
+      user: { id: userId, email: 'a@b.co', role: 'user', emailConfirmed: true },
+      expiresAt,
+      renewed: false,
     });
   });
 
@@ -79,8 +78,10 @@ describe('SessionsService', () => {
     await handle.db
       .update(sessions)
       .set({ lastSeenAt: old, expiresAt: new Date(Date.now() + 10 * DAY) });
-    await service.resolve(token);
+    const resolved = await service.resolve(token);
     const [row] = await handle.db.select().from(sessions).where(eq(sessions.userId, userId));
+    expect(resolved?.renewed).toBe(true);
+    expect(resolved?.expiresAt).toEqual(row!.expiresAt);
     expect(row!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * DAY);
     expect(row!.lastSeenAt.getTime()).toBeGreaterThan(old.getTime() + DAY);
   });
@@ -88,7 +89,7 @@ describe('SessionsService', () => {
   it('last_seen_at recente não mexe na sessão', async () => {
     const { token } = await service.create(userId);
     const [before] = await handle.db.select().from(sessions);
-    await service.resolve(token);
+    expect((await service.resolve(token))?.renewed).toBe(false);
     const [after] = await handle.db.select().from(sessions);
     expect(after).toEqual(before);
   });

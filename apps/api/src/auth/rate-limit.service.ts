@@ -19,7 +19,7 @@ export class RateLimitService {
         set: { count: sql`${rateLimits.count} + 1` },
       })
       .returning({ count: rateLimits.count });
-    if (row && row.count > limit) {
+    if (row!.count > limit) {
       throw new HttpException(
         { code: 'rate_limited', message: 'Muitas tentativas. Aguarde alguns minutos.' },
         HttpStatus.TOO_MANY_REQUESTS,

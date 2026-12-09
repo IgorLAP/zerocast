@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { Film, SubtitleTrack, UpdateFilmRequest } from '@zerocast/contracts';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
@@ -63,6 +63,12 @@ async function replaceSubtitles(tx: Tx, slug: string, subtitles: SubtitleTrack[]
   );
 }
 
+/** Violação de unicidade do Postgres (23505), direta ou embrulhada pelo drizzle em `cause`. */
+function isUniqueViolation(error: unknown): boolean {
+  const code = (e: unknown) => (e as { code?: unknown } | null)?.code;
+  return code(error) === '23505' || code((error as { cause?: unknown } | null)?.cause) === '23505';
+}
+
 /** Grava um filme completo e suas legendas; filme novo nasce publicado, o existente mantém `published`. */
 export async function upsertFilm(tx: Tx, film: Film): Promise<void> {
   const columns = { ...toColumns(film), updatedAt: new Date() };
@@ -103,16 +109,30 @@ export class FilmsRepository {
   }
 
   async exists(slug: string): Promise<boolean> {
-    const rows = await this.db
-      .select({ slug: films.slug })
-      .from(films)
-      .where(eq(films.slug, slug));
+    const rows = await this.db.select({ slug: films.slug }).from(films).where(eq(films.slug, slug));
     return rows.length > 0;
   }
 
-  /** Cria o filme já publicado. */
+  /** Cria o filme já publicado; slug repetido (inclusive em corrida) → 400 validation_failed. */
   async create(film: Film): Promise<Film> {
-    await this.db.transaction((tx) => upsertFilm(tx, film));
+    try {
+      await this.db.transaction(async (tx) => {
+        await tx.insert(films).values({
+          ...toColumns(film),
+          slug: film.slug,
+          published: true,
+        } as typeof films.$inferInsert);
+        await replaceSubtitles(tx, film.slug, film.subtitles);
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new BadRequestException({
+          code: 'validation_failed',
+          message: 'Já existe um filme com esse slug.',
+        });
+      }
+      throw error;
+    }
     return film;
   }
 

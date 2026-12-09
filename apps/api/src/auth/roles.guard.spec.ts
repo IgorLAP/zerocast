@@ -8,11 +8,11 @@ class Handlers {
   open(): void {}
 }
 
-function contextFor(handler: () => void, role: string): ExecutionContext {
+function contextFor(handler: () => void, role?: string): ExecutionContext {
   return {
     getHandler: () => handler,
     getClass: () => Handlers,
-    switchToHttp: () => ({ getRequest: () => ({ user: { role } }) }),
+    switchToHttp: () => ({ getRequest: () => (role ? { user: { role } } : {}) }),
   } as unknown as ExecutionContext;
 }
 
@@ -32,6 +32,12 @@ describe('RolesGuard', () => {
           message: 'Ação disponível apenas para o administrador.',
         },
       }),
+    );
+  });
+
+  it('sem usuário na requisição → 401 unauthenticated', () => {
+    expect(() => guard.canActivate(contextFor(proto.adminOnly))).toThrow(
+      expect.objectContaining({ response: expect.objectContaining({ code: 'unauthenticated' }) }),
     );
   });
 

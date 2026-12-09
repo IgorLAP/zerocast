@@ -5,7 +5,7 @@ import { resetDb } from '../../test/setup-db.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
-import { users } from '../db/schema.js';
+import { sessions as sessionsTable, users } from '../db/schema.js';
 import { seed } from '../db/seed.js';
 import { testEnv } from '../testing/test-env.js';
 
@@ -129,6 +129,34 @@ describe('films admin', () => {
     const res = await patch('nao-existe', { title: 'x' }, await cookieFor('admin'));
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ code: 'not_found', message: 'Filme não encontrado.' });
+  });
+
+  describe('sessão deslizante', () => {
+    it('last_seen_at com 2 dias renova: Set-Cookie de zc_session e zc_logged com nova validade', async () => {
+      const cookie = await cookieFor('admin');
+      await db.update(sessionsTable).set({ lastSeenAt: new Date(Date.now() - 2 * 86_400_000) });
+      const res = await patch('sintel', {}, cookie);
+      expect(res.status).toBe(200);
+      const [session] = await db.select().from(sessionsTable);
+      const setCookie = (res.headers['set-cookie'] as unknown as string[]).join('; ');
+      const token = cookie.split('=')[1]!;
+      expect(setCookie).toContain(`zc_session=${token}`);
+      expect(setCookie).toContain('zc_logged=1');
+      expect(setCookie).toContain(`Expires=${session!.expiresAt.toUTCString()}`);
+      expect(session!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    });
+
+    it('sessão recente não reenvia cookies', async () => {
+      const res = await patch('sintel', {}, await cookieFor('admin'));
+      expect(res.status).toBe(200);
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
+  });
+
+  it('POST com mesmo slug enviado em paralelo: um 201 e o outro 400', async () => {
+    const cookie = await cookieFor('admin');
+    const results = await Promise.all([post(novo, cookie), post(novo, cookie)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
   });
 
   it('PATCH como demo_admin → 403; sem sessão → 401', async () => {

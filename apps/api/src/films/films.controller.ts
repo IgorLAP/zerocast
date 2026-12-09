@@ -58,10 +58,7 @@ export class FilmsController {
   }
 
   @Get(':slug')
-  async get(
-    @Param('slug') slug: string,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<Film> {
+  async get(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response): Promise<Film> {
     const film = await this.films.findPublishedBySlug(slug);
     if (!film) {
       throw notFound();

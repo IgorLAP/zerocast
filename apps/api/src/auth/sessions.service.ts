@@ -12,6 +12,13 @@ export interface SessionUser {
   emailConfirmed: boolean;
 }
 
+export interface ResolvedSession {
+  user: SessionUser;
+  expiresAt: Date;
+  /** `true` quando a validade foi estendida agora (o cookie deve ser reenviado). */
+  renewed: boolean;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_TTL_MS = 30 * DAY_MS;
 
@@ -27,7 +34,7 @@ export class SessionsService {
   }
 
   /** Usuário da sessão; renova a validade (deslizante) se vista há mais de 24 h. Expirada → apaga e `null`. */
-  async resolve(token: string): Promise<SessionUser | null> {
+  async resolve(token: string): Promise<ResolvedSession | null> {
     const [row] = await this.db
       .select({
         sessionId: sessions.id,
@@ -48,18 +55,21 @@ export class SessionsService {
       await this.db.delete(sessions).where(eq(sessions.id, row.sessionId));
       return null;
     }
-    if (now - row.lastSeenAt.getTime() > DAY_MS) {
-      await this.db
-        .update(sessions)
-        .set({ lastSeenAt: new Date(now), expiresAt: new Date(now + SESSION_TTL_MS) })
-        .where(eq(sessions.id, row.sessionId));
-    }
-    return {
+    const user: SessionUser = {
       id: row.id,
       email: row.email,
       role: row.role,
       emailConfirmed: row.emailConfirmedAt !== null,
     };
+    if (now - row.lastSeenAt.getTime() <= DAY_MS) {
+      return { user, expiresAt: row.expiresAt, renewed: false };
+    }
+    const expiresAt = new Date(now + SESSION_TTL_MS);
+    await this.db
+      .update(sessions)
+      .set({ lastSeenAt: new Date(now), expiresAt })
+      .where(eq(sessions.id, row.sessionId));
+    return { user, expiresAt, renewed: true };
   }
 
   async revoke(token: string): Promise<void> {

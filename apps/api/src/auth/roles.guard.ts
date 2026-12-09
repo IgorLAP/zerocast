@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   SetMetadata,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@zerocast/contracts';
@@ -24,7 +25,13 @@ export class RolesGuard implements CanActivate {
       context.getClass(),
     ]);
     if (!roles || roles.length === 0) return true;
-    const user = context.switchToHttp().getRequest<AuthenticatedRequest>().user;
+    const user = context.switchToHttp().getRequest<Partial<AuthenticatedRequest>>().user;
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'unauthenticated',
+        message: 'Sua sessão expirou. Entre novamente.',
+      });
+    }
     if (!roles.includes(user.role)) {
       throw new ForbiddenException({
         code: 'forbidden',
