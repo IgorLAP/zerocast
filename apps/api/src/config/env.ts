@@ -25,7 +25,14 @@ const schema = z
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3333),
     DATABASE_URL: required('obrigatória'),
     APP_BASE_URL: required('obrigatória'),
-    CORS_ORIGINS: required('obrigatória'),
+    CORS_ORIGINS: required('obrigatória')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim().replace(/\/+$/, ''))
+          .filter(Boolean),
+      )
+      .refine((list) => list.length > 0, 'informe ao menos uma origem'),
     COOKIE_DOMAIN: z.string().optional(),
     COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
     ORIGIN_SECRET: z.string().optional(),
@@ -69,9 +76,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     port: v.API_PORT,
     databaseUrl: v.DATABASE_URL,
     appBaseUrl: v.APP_BASE_URL,
-    corsOrigins: v.CORS_ORIGINS.split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
+    corsOrigins: v.CORS_ORIGINS,
     cookieDomain: v.COOKIE_DOMAIN,
     cookieSecure: v.COOKIE_SECURE === 'true',
     originSecret: v.ORIGIN_SECRET,

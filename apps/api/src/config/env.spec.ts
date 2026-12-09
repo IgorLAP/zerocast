@@ -39,6 +39,18 @@ describe('loadEnv', () => {
     );
   });
 
+  it('remove barras finais das origens', () => {
+    const env = loadEnv({
+      ...minimal,
+      CORS_ORIGINS: 'https://zerocast.dev/, http://localhost:3000//',
+    });
+    expect(env.corsOrigins).toEqual(['https://zerocast.dev', 'http://localhost:3000']);
+  });
+
+  it('rejeita CORS_ORIGINS sem nenhuma origem', () => {
+    expect(() => loadEnv({ ...minimal, CORS_ORIGINS: ' , ' })).toThrow(/CORS_ORIGINS/);
+  });
+
   it('exige RESEND_API_KEY com MAILER=resend', () => {
     expect(() => loadEnv({ ...minimal, MAILER: 'resend' })).toThrow(/RESEND_API_KEY/);
   });
@@ -52,12 +64,16 @@ describe('loadEnv', () => {
   });
 
   it('usa process.env por padrão', () => {
-    const previous = { ...process.env };
+    const keys = Object.keys(minimal) as (keyof typeof minimal)[];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     Object.assign(process.env, minimal);
     try {
       expect(loadEnv().appBaseUrl).toBe(minimal.APP_BASE_URL);
     } finally {
-      process.env = previous;
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
     }
   });
 });

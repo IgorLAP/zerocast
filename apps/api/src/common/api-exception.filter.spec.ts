@@ -43,6 +43,22 @@ class BoomController {
   teapot() {
     throw new HttpException('x', 418);
   }
+  @Get('big')
+  big() {
+    throw Object.assign(new Error('too large'), { status: 413 });
+  }
+  @Get('conflict')
+  conflict() {
+    throw new HttpException('x', 409);
+  }
+  @Get('unprocessable')
+  unprocessable() {
+    throw new HttpException('x', 422);
+  }
+  @Get('unavailable')
+  unavailable() {
+    throw new HttpException('x', 503);
+  }
   @Post('validate')
   validate(@Body() dto: Dto) {
     return dto;
@@ -51,10 +67,11 @@ class BoomController {
 
 describe('ApiExceptionFilter', () => {
   let app: INestApplication;
+  let logSpy: ReturnType<typeof vi.spyOn>;
   const origin = 'http://localhost:3000';
 
   beforeAll(async () => {
-    Logger.overrideLogger(false);
+    logSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     const env = testEnv();
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule.register(env)],
@@ -65,12 +82,14 @@ describe('ApiExceptionFilter', () => {
     await app.init();
   });
   afterAll(async () => {
+    logSpy.mockRestore();
     await app.close();
   });
 
   it('esconde detalhes de erros desconhecidos', async () => {
     const res = await request(app.getHttpServer()).get('/boom/plain');
     expect(res.status).toBe(500);
+    expect(logSpy).toHaveBeenCalled();
     expect(res.body).toEqual({
       statusCode: 500,
       code: 'internal',
@@ -96,10 +115,35 @@ describe('ApiExceptionFilter', () => {
     expect(missing.body.code).toBe('not_found');
   });
 
-  it('trata status não mapeado como interno', async () => {
-    const res = await request(app.getHttpServer()).get('/boom/teapot');
-    expect(res.status).toBe(418);
+  it('nunca chama de interno um 4xx não mapeado', async () => {
+    for (const [path, status] of [
+      ['teapot', 418],
+      ['conflict', 409],
+      ['unprocessable', 422],
+    ] as const) {
+      const res = await request(app.getHttpServer()).get(`/boom/${path}`);
+      expect(res.status).toBe(status);
+      expect(res.body.code).toBe('validation_failed');
+      expect(res.body.message).not.toMatch(/interno/i);
+    }
+  });
+
+  it('respeita status 4xx de erros do body-parser', async () => {
+    const res = await request(app.getHttpServer()).get('/boom/big');
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({
+      statusCode: 413,
+      code: 'validation_failed',
+      message: 'Requisição grande demais.',
+    });
+  });
+
+  it('registra 5xx de HttpException', async () => {
+    logSpy.mockClear();
+    const res = await request(app.getHttpServer()).get('/boom/unavailable');
+    expect(res.status).toBe(503);
     expect(res.body.code).toBe('internal');
+    expect(logSpy).toHaveBeenCalledTimes(1);
   });
 
   it('converte erro de validação em 400 validation_failed', async () => {
