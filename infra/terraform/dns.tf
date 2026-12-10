@@ -1,7 +1,7 @@
 locals {
   # Nomes do Resend podem vir relativos (send, resend._domainkey), "@" ou completos.
   # A chave "tipo:nome" supõe no máximo um registro por tipo e nome (o caso do Resend:
-  # MX send, TXT send, TXT resend._domainkey); uma chave repetida faz o plan falhar.
+  # TXT resend._domainkey, CNAME rsend, CNAME send, TXT _dmarc); uma chave repetida faz o plan falhar.
   resend_records = {
     for r in var.resend_dns_records :
     "${lower(r.type)}:${r.name}" => merge(r, {

@@ -11,10 +11,12 @@ cloudflare_zone_id = "<zone_id_de_32_caracteres_hex>"
 # origin_secret = "<openssl rand -hex 32>"
 
 # Registros DNS do Resend (painel do Resend > Domains > zerocast.dev), um por linha da tabela.
+# Copie o conteúdo inteiro de cada valor (o painel mostra cortado). Sem _dmarc se já existir um no Cloudflare.
 resend_dns_records = [
-  { type = "MX", name = "send", content = "feedback-smtp.<regiao>.amazonses.com", priority = 10 },
-  { type = "TXT", name = "send", content = "v=spf1 include:amazonses.com ~all" },
   { type = "TXT", name = "resend._domainkey", content = "p=<chave_publica_dkim>" },
+  { type = "CNAME", name = "rsend", content = "<valor_do_painel>.mta.net" },
+  { type = "CNAME", name = "send", content = "<valor_do_painel>.mta.net" },
+  { type = "TXT", name = "_dmarc", content = "v=DMARC1; p=none;" },
 ]
 
 # Pacote da API para o primeiro deploy (padrão já aponta para o build do Nx).

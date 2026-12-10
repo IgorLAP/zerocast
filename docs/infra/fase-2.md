@@ -79,17 +79,18 @@ Ferramentas no seu computador (Git Bash): Terraform **1.17.3** (ou outro 1.17.x 
 
 1. Crie a conta em https://resend.com (plano **Free**: 100 e-mails/dia, 3.000/mês, bloqueia em vez de cobrar).
 2. Em **Domains → Add Domain**, informe `zerocast.dev` (região padrão).
-3. O painel mostra uma tabela de registros DNS (normalmente um `MX` e um `TXT` em `send`, e um `TXT` em `resend._domainkey`). **Não crie esses registros no Cloudflare à mão**: copie cada linha para `resend_dns_records` no `infra/terraform/terraform.tfvars` (passo 5). Exemplo do formato, com valores fictícios:
+3. O painel mostra a tela **Fill in your DNS Records**: um `TXT` em `resend._domainkey` (DKIM), dois `CNAME` em **Enable Sending** (`rsend` e `send`, *DNS Only*) e um `TXT` em `_dmarc` (recomendado). Deixe **Enable receiving** desligado (o site só envia). **Não clique em "Auto configure" nem em "Go to Cloudflare"** e não crie os registros no Cloudflare à mão: o Terraform cria todos, e um registro criado por fora faz o `apply` falhar por duplicata. Copie cada linha, com o conteúdo inteiro (clique no valor cortado para copiar), para `resend_dns_records` no `infra/terraform/terraform.tfvars`, que é a cópia local do `terraform.tfvars.example` (passo 5). Exemplo do formato, com valores fictícios:
 
 ```hcl
 resend_dns_records = [
-  { type = "MX", name = "send", content = "feedback-smtp.<regiao>.amazonses.com", priority = 10 },
-  { type = "TXT", name = "send", content = "v=spf1 include:amazonses.com ~all" },
   { type = "TXT", name = "resend._domainkey", content = "p=<chave_publica_dkim>" },
+  { type = "CNAME", name = "rsend", content = "<valor_do_painel>.mta.net" },
+  { type = "CNAME", name = "send", content = "<valor_do_painel>.mta.net" },
+  { type = "TXT", name = "_dmarc", content = "v=DMARC1; p=none;" },
 ]
 ```
 
-   O `name` pode ser relativo (como no painel) ou completo; `@` vale para a raiz. Esses valores são públicos (ficam no DNS), então podem ficar no `terraform.tfvars`, que mesmo assim é ignorado pelo git.
+   O `name` pode ser relativo (como no painel) ou completo; `@` vale para a raiz. TTL *Auto* e *DNS Only* já são o padrão no Terraform (`ttl = 1`, `proxied = false`). Se o Cloudflare já tiver um `_dmarc` em `zerocast.dev`, deixe essa linha de fora. Se o painel pedir um `MX`, inclua `priority`. Esses valores são públicos (ficam no DNS), então podem ficar no `terraform.tfvars`, que mesmo assim é ignorado pelo git. Saia da tela sem clicar em "I've already added the records"; a verificação é no item 5.
 4. Em **API Keys → Create API Key**: nome `zerocast-api`, permissão **Sending access**, domínio **zerocast.dev**. Copie a chave (aparece uma vez) para o gerenciador de senhas; ela vai para `/zerocast/api/RESEND_API_KEY` no passo 4.
 5. Depois do `apply` (passo 5), volte em **Domains** e clique em **Verify**; o estado deve ficar **Verified**.
 
