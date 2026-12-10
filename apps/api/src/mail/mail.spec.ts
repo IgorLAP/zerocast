@@ -47,6 +47,18 @@ describe('ResendMailer', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('x', { status: 500 })));
     await expect(new ResendMailer('k', 'f').sendConfirmation('a@b.co', 'u')).rejects.toThrow('500');
   });
+
+  it('envia com sinal de timeout de 4 s', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const spy = vi.spyOn(AbortSignal, 'timeout');
+    await new ResendMailer('k', 'f').sendConfirmation('a@b.co', 'u');
+    expect(spy).toHaveBeenCalledWith(4000);
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].signal).toBeInstanceOf(
+      AbortSignal,
+    );
+    spy.mockRestore();
+  });
 });
 
 describe('FileMailer e LogMailer', () => {

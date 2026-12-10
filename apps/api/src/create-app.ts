@@ -8,7 +8,7 @@ import type { Env } from './config/env.js';
 /** Middlewares, pipes e filtros globais (as guardas entram via `AppModule`). */
 export function configureApp(app: INestApplication, env: Env): void {
   app.use(cookieParser());
-  app.enableCors({ origin: env.corsOrigins, credentials: true });
+  app.enableCors({ origin: env.corsOrigins, credentials: true, maxAge: 600 });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
