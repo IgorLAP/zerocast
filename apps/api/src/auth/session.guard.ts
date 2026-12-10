@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ENV, type Env } from '../config/env.js';
-import { SESSION_COOKIE, clearSessionCookies, setSessionCookies } from './session-cookie.js';
+import { SESSION_COOKIE, setSessionCookies } from './session-cookie.js';
 import { SessionsService, type SessionUser } from './sessions.service.js';
 
 export type AuthenticatedRequest = Request & { user: SessionUser };
@@ -27,7 +27,8 @@ export class SessionGuard implements CanActivate {
     const res = http.getResponse<Response>();
     const session = typeof token === 'string' && token ? await this.sessions.resolve(token) : null;
     if (!session || typeof token !== 'string') {
-      clearSessionCookies(res, this.env);
+      // Sem Set-Cookie aqui: uma requisição atrasada com o token de uma sessão já encerrada
+      // apagaria o cookie da sessão nova que o navegador tem agora. Só logout e exclusão limpam.
       throw new UnauthorizedException({
         code: 'unauthenticated',
         message: 'Sua sessão expirou. Entre novamente.',

@@ -59,20 +59,22 @@ describe('films admin', () => {
     return req.send(body as object);
   };
 
-  it('POST /films sem sessão → 401 e limpa os cookies', async () => {
+  it('POST /films sem sessão → 401 sem mexer nos cookies', async () => {
     const res = await post(novo);
     expect(res.status).toBe(401);
     expect(res.body).toMatchObject({
       code: 'unauthenticated',
       message: 'Sua sessão expirou. Entre novamente.',
     });
-    const cookies = (res.headers['set-cookie'] as unknown as string[]).join('\n');
-    expect(cookies).toMatch(/zc_logged=;.*Expires=Thu, 01 Jan 1970/);
-    expect(cookies).toMatch(/zc_session=;.*Expires=Thu, 01 Jan 1970/);
+    expect(res.headers['set-cookie']).toBeUndefined();
   });
 
-  it('POST /films com cookie inválido → 401', async () => {
-    expect((await post(novo, 'zc_session=lixo')).status).toBe(401);
+  // Uma requisição atrasada com o token de uma sessão encerrada (ex.: salvamento de progresso com
+  // keepalive) não pode apagar o cookie da sessão nova que o navegador já tem.
+  it('POST /films com cookie inválido → 401 sem Set-Cookie', async () => {
+    const res = await post(novo, 'zc_session=lixo');
+    expect(res.status).toBe(401);
+    expect(res.headers['set-cookie']).toBeUndefined();
   });
 
   it.each(['user', 'demo_admin'] as const)('POST /films como %s → 403 forbidden', async (role) => {
