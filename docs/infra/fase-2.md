@@ -23,6 +23,22 @@ Resumo do estado:
 | 9. Vercel (`NEXT_PUBLIC_API_BASE_URL`) | Igor | pendente |
 | 10. Conferência de custo | Igor | pendente |
 
+### Estado final esperado
+
+Quando todos os passos estiverem feitos, é isto que deve existir em cada lugar (nomes e caminhos, nunca valores secretos):
+
+| Onde | O que deve existir |
+|---|---|
+| Neon | Projeto `zerocast` (plano Free, `sa-east-1`), banco `zerocast` migrado e com o seed (3 filmes e o admin); duas connection strings guardadas no gerenciador de senhas (pooled e direta). |
+| Resend | Domínio `zerocast.dev` em **Verified** e a chave `zerocast-api` (Sending access, só esse domínio). |
+| Cloudflare | Bucket R2 privado `zerocast-tfstate`; token do R2 só para esse bucket; token de DNS (`Zone → DNS → Edit` em `zerocast.dev`). Registros DNS criados pelo Terraform: CNAME `api` (*DNS only*), validação do ACM e os do Resend. |
+| AWS, SSM (`sa-east-1`, SecureString, Standard) | `/zerocast/api/DATABASE_URL` (pooled), `/zerocast/api/RESEND_API_KEY` e `/zerocast/api/ORIGIN_SECRET`. |
+| AWS, criado pelo Terraform | Lambda `zerocast-api` (variáveis não secretas: `NODE_ENV`, `APP_BASE_URL`, `CORS_ORIGINS`, `COOKIE_DOMAIN`, `MAILER`, `MAIL_FROM`, `SSM_PREFIX`), Function URL, distribuição CloudFront com alias `api.zerocast.dev`, certificado ACM em `us-east-1`, provedor OIDC do GitHub e papel `zerocast-api-deploy`, log group com retenção de 14 dias. |
+| AWS, manual | Plano CloudFront **Free** ativo na distribuição; orçamento *Zero spend*; perfil local `zerocast`. |
+| GitHub, environment `production` | Restrito à branch `main`; variável `AWS_DEPLOY_ROLE_ARN`; segredos `DATABASE_URL_DIRECT`, `ADMIN_EMAIL` e `ADMIN_INITIAL_PASSWORD`. |
+| Vercel, projeto `zerocast-web` | `NEXT_PUBLIC_MEDIA_BASE_URL` (já da fase 1) e `NEXT_PUBLIC_API_BASE_URL`, ambas em **Production** e **Preview**. `CATALOG_BUILD_FALLBACK` **não** existe na Vercel. |
+| Neste computador (fora do git) | `infra/terraform/backend.hcl`, `infra/terraform/terraform.tfvars` e, se quiser rodar localmente, `apps/api/.env.local` e `apps/web/.env.local`. |
+
 ---
 
 ## Parte A. O que o Terraform cria (e o que não cria)
