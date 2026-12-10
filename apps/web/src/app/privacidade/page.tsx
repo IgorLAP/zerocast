@@ -18,8 +18,8 @@ export default function PrivacyPage() {
         <li>o hash da senha (a senha em si nunca é guardada);</li>
         <li>seu progresso nos filmes e a sua lista;</li>
         <li>
-          por até 1 hora, um resumo criptográfico (hash) do seu e-mail e do seu IP, usado só para
-          limitar tentativas de cadastro e login.
+          um resumo criptográfico (hash) do seu e-mail e do seu IP, válido por 1 hora e apagado
+          depois disso na limpeza automática, usado só para limitar tentativas de cadastro e login.
         </li>
       </ul>
 
