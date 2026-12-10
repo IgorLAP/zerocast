@@ -17,7 +17,13 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # O deploy só roda para o CI de um push na main deste repositório (nunca de PR/fork).
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 15
@@ -63,5 +69,5 @@ jobs:
             --zip-file fileb://apps/api/dist/lambda/api.zip
           aws lambda wait function-updated --function-name zerocast-api
 
-      - name: Fumaça
-        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://api.zerocast.dev/health
+      - name: Fumaça (passa pelo CloudFront, SSM e banco)
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://api.zerocast.dev/films
