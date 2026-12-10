@@ -97,6 +97,20 @@ jobs:
     needs: main
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: zerocast
+          POSTGRES_PASSWORD: zerocast
+          POSTGRES_DB: zerocast
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zerocast"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -119,7 +133,8 @@ jobs:
       # No-op quando o binário veio do cache.
       - run: pnpm exec cypress install
 
-      # Builda o web com NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 e serve a fixture de mídia.
+      # Recria o banco zerocast_e2e, migra e semeia, builda o web contra a API real (mailer em arquivo)
+      # e serve a fixture de mídia; as variáveis estão no target e2e do web-e2e.
       - run: pnpm nx e2e web-e2e
 
       - name: Screenshots do Cypress
