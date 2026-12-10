@@ -212,7 +212,21 @@ export TF_VAR_origin_secret=$(aws ssm get-parameter --profile zerocast --region 
 
    O `origin_secret` vem do próprio SSM, então o valor do cabeçalho do CloudFront é sempre igual ao que a Lambda lê. O `tr -d '\r'` tira o fim de linha do Windows que o `aws.exe` acrescenta; sem ele, o valor teria um `\r` a mais e o Terraform recusaria a variável (ela precisa ter exatamente 64 caracteres hexadecimais).
 
-4. Rode:
+4. Confira se a conta já tem o provedor OIDC do GitHub (a conta é antiga e pode ter, de outro projeto). Só pode existir um por URL; se o `apply` tentar criar outro, falha com `EntityAlreadyExists`:
+
+```bash
+aws iam list-open-id-connect-providers --profile zerocast
+```
+
+   Se a lista **não** tiver um ARN terminando em `oidc-provider/token.actions.githubusercontent.com`, siga para o próximo item. Se tiver, importe-o antes do `plan` (depois do `init` abaixo), trocando `<account_id>` pelo ID da conta AWS:
+
+```bash
+terraform import aws_iam_openid_connect_provider.github   arn:aws:iam::<account_id>:oidc-provider/token.actions.githubusercontent.com
+```
+
+   O `plan` pode então mostrar uma alteração nesse recurso (por exemplo, `client_id_list`); é esperado e inofensivo para os outros projetos, desde que `sts.amazonaws.com` continue na lista.
+
+5. Rode:
 
 ```bash
 terraform init -backend-config=backend.hcl
@@ -225,7 +239,7 @@ rm fase-2.tfplan   # o plano salvo contém o origin_secret em claro
 
    Se o `init` ou o `plan` falhar com erro de lock (escrita condicional não suportada pelo R2), apague a linha `use_lockfile = true` de `backend.tf`, rode `terraform init -reconfigure -backend-config=backend.hcl` e anote aqui que o estado ficou sem lock (o CI deve rodar no máximo um `apply` por vez).
 
-5. Confira no console da AWS e tire prints:
+6. Confira no console da AWS e tire prints:
    - **Lambda → Functions → `zerocast-api`** (região São Paulo): runtime Node.js 24.x, arm64, 512 MB, timeout 10 s, concorrência reservada 5, variáveis de ambiente (sem segredos), aba **Function URL** com auth `NONE`.
    - **CloudFront → Distributions**: alias `api.zerocast.dev`, origem `*.lambda-url.sa-east-1.on.aws` com o cabeçalho `x-origin-secret`, comportamento padrão com `CachingDisabled` e a política de origem `zerocast-api`.
    - **Certificate Manager** (região **N. Virginia / us-east-1**): `api.zerocast.dev` com estado **Issued**.
