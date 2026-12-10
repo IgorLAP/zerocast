@@ -16,7 +16,11 @@ export default function PrivacyPage() {
       <ul>
         <li>seu e-mail;</li>
         <li>o hash da senha (a senha em si nunca é guardada);</li>
-        <li>seu progresso nos filmes e a sua lista.</li>
+        <li>seu progresso nos filmes e a sua lista;</li>
+        <li>
+          por até 1 hora, um resumo criptográfico (hash) do seu e-mail e do seu IP, usado só para
+          limitar tentativas de cadastro e login.
+        </li>
       </ul>
 
       <h2>Para que usamos</h2>
@@ -37,8 +41,8 @@ export default function PrivacyPage() {
 
       <h2>Como excluir seus dados</h2>
       <p>
-        Entre na página &ldquo;Minha conta&rdquo; e use &ldquo;Excluir minha conta&rdquo;. A conta
-        e tudo ligado a ela são apagados.
+        Entre na página &ldquo;Minha conta&rdquo; e use &ldquo;Excluir minha conta&rdquo;. A conta e
+        tudo ligado a ela são apagados.
       </p>
 
       <h2>Contato</h2>

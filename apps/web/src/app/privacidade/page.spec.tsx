@@ -14,6 +14,7 @@ describe('/privacidade', () => {
       'Minha conta',
       'GitHub',
       'hash da senha',
+      'resumo criptográfico (hash) do seu e-mail e do seu IP',
     ]) {
       expect(html).toContain(text);
     }
