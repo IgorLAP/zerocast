@@ -10,6 +10,8 @@ describe('cliente do catálogo', () => {
 
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.ex/');
+    // O CI exporta CATALOG_BUILD_FALLBACK=1 no step inteiro; cada teste parte sem ele.
+    vi.stubEnv('CATALOG_BUILD_FALLBACK', '');
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
   });
