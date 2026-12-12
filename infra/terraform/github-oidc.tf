@@ -19,11 +19,14 @@ data "aws_iam_policy_document" "deploy_assume" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Só jobs do environment production deste repositório.
+    # Só jobs do environment production deste repositório. O repositório usa o `sub`
+    # imutável do GitHub, com os IDs numéricos do dono e do repositório: um repositório
+    # recriado ou renomeado com o mesmo nome não herda esta confiança. Prefixo em
+    # `gh api repos/IgorLAP/zerocast/actions/oidc/customization/sub` (sub_claim_prefix).
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:IgorLAP/zerocast:environment:production"]
+      values   = ["repo:IgorLAP@47355583/zerocast@1487267216:environment:production"]
     }
   }
 }

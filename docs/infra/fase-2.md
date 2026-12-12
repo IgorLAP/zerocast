@@ -56,7 +56,7 @@ Arquivos em `infra/terraform/`:
 | `acm.tf` | Certificado de `api.zerocast.dev` em `us-east-1`, validado por DNS no Cloudflare. |
 | `cloudfront.tf` | Distribuição com alias `api.zerocast.dev`, origem na Function URL (`https-only`, cabeçalho `x-origin-secret`), sem cache (`CachingDisabled`) e a política de origem gerenciada `Managed-AllViewerExceptHostHeader` (todos os cabeçalhos menos `Host`, todos os cookies e query strings, e `CloudFront-Viewer-Address`; o plano Free não aceita política customizada). |
 | `dns.tf` | CNAME `api` → CloudFront (*DNS only*) e os registros do Resend. |
-| `github-oidc.tf` | Provedor OIDC do GitHub e o papel `zerocast-api-deploy` (só `UpdateFunctionCode`, `GetFunction` e `GetFunctionConfiguration` na `zerocast-api`, só para `repo:IgorLAP/zerocast:environment:production`). |
+| `github-oidc.tf` | Provedor OIDC do GitHub e o papel `zerocast-api-deploy` (só `UpdateFunctionCode`, `GetFunction` e `GetFunctionConfiguration` na `zerocast-api`, só para `repo:IgorLAP@47355583/zerocast@1487267216:environment:production`, o `sub` imutável do GitHub, com os IDs do dono e do repositório). |
 | `outputs.tf` | `cloudfront_domain_name`, `cloudfront_distribution_id`, `lambda_function_name`, `lambda_function_url`, `deploy_role_arn`. |
 
 Fica **fora** do Terraform (manual, neste guia): Neon, conta e chave do Resend, bucket do estado e tokens do Cloudflare, valores dos parâmetros SSM, assinatura do plano CloudFront Free, GitHub e Vercel. O bucket de mídia `zerocast-media` e as regras de cache/WAF da fase 1 também continuam fora.
@@ -253,7 +253,7 @@ terraform plan   # esperado: No changes
    - **Lambda → Functions → `zerocast-api`** (região São Paulo): runtime Node.js 24.x, arm64, 512 MB, timeout 10 s, concorrência reservada 5, variáveis de ambiente (sem segredos), aba **Function URL** com auth `NONE`.
    - **CloudFront → Distributions**: alias `api.zerocast.dev`, origem `*.lambda-url.sa-east-1.on.aws` com o cabeçalho `x-origin-secret`, comportamento padrão com `CachingDisabled` e a política de origem `Managed-AllViewerExceptHostHeader`.
    - **Certificate Manager** (região **N. Virginia / us-east-1**): `api.zerocast.dev` com estado **Issued**.
-   - **IAM → Identity providers**: `token.actions.githubusercontent.com`; **IAM → Roles → `zerocast-api-deploy`**: relação de confiança com `repo:IgorLAP/zerocast:environment:production`.
+   - **IAM → Identity providers**: `token.actions.githubusercontent.com`; **IAM → Roles → `zerocast-api-deploy`**: relação de confiança com `repo:IgorLAP@47355583/zerocast@1487267216:environment:production`. O repositório usa o `sub` imutável (`gh api repos/IgorLAP/zerocast/actions/oidc/customization/sub` mostra `use_immutable_subject: true` e o prefixo); com o formato antigo (`repo:IgorLAP/zerocast:...`), o `deploy-api` falha com `Not authorized to perform sts:AssumeRoleWithWebIdentity`.
    - **CloudWatch → Log groups**: `/aws/lambda/zerocast-api` com retenção de 14 dias.
    - No Cloudflare, **DNS → Records** de `zerocast.dev`: `api` (CNAME, *DNS only*), o registro de validação do ACM e os do Resend.
 
