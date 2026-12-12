@@ -31,7 +31,6 @@ function event(path = '/health'): APIGatewayProxyEventV2 {
 }
 
 const context = {} as Context;
-const noop = () => undefined;
 
 async function freshHandler() {
   vi.resetModules();
@@ -69,12 +68,16 @@ describe('handler da Lambda', () => {
     vi.unstubAllEnvs();
   });
 
+  // O runtime nodejs24.x recusa na partida (Runtime.CallbackHandlerDeprecated) todo handler
+  // que declara 3 ou mais parâmetros, por considerá-lo do estilo callback.
+  it('tem no máximo 2 parâmetros, como exige o runtime Node.js 24', async () => {
+    const handler = await freshHandler();
+    expect(handler.length).toBeLessThan(3);
+  });
+
   it('inicializa o app uma só vez mesmo com invocações concorrentes', async () => {
     const handler = await freshHandler();
-    const [a, b] = await Promise.all([
-      handler(event(), context, noop),
-      handler(event(), context, noop),
-    ]);
+    const [a, b] = await Promise.all([handler(event(), context), handler(event(), context)]);
     expect(a).toMatchObject({ statusCode: 200 });
     expect(b).toMatchObject({ statusCode: 200 });
     expect(createApp).toHaveBeenCalledTimes(1);
@@ -86,7 +89,7 @@ describe('handler da Lambda', () => {
     vi.stubEnv('DATABASE_URL', '');
     loadSecretsFromSsm.mockResolvedValue({ DATABASE_URL: 'postgres://ssm' });
     const handler = await freshHandler();
-    await handler(event(), context, noop);
+    await handler(event(), context);
     expect(loadSecretsFromSsm).toHaveBeenCalledWith('/zerocast/api/');
     expect(process.env.DATABASE_URL).toBe('postgres://ssm');
   });
@@ -94,16 +97,16 @@ describe('handler da Lambda', () => {
   it('tenta inicializar de novo depois de uma falha na partida', async () => {
     createApp.mockRejectedValueOnce(new Error('banco fora do ar'));
     const handler = await freshHandler();
-    await expect(handler(event(), context, noop)).rejects.toThrow('banco fora do ar');
-    await expect(handler(event(), context, noop)).resolves.toMatchObject({ statusCode: 200 });
+    await expect(handler(event(), context)).rejects.toThrow('banco fora do ar');
+    await expect(handler(event(), context)).resolves.toMatchObject({ statusCode: 200 });
     expect(createApp).toHaveBeenCalledTimes(2);
   });
 
   it('não reinicializa quando o erro vem da requisição', async () => {
     const handler = await freshHandler();
-    await handler(event(), context, noop);
-    await expect(handler(null as never, context, noop)).rejects.toThrow();
-    await expect(handler(event(), context, noop)).resolves.toMatchObject({ statusCode: 200 });
+    await handler(event(), context);
+    await expect(handler(null as never, context)).rejects.toThrow();
+    await expect(handler(event(), context)).resolves.toMatchObject({ statusCode: 200 });
     expect(createApp).toHaveBeenCalledTimes(1);
   });
 });
