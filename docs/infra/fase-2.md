@@ -54,7 +54,7 @@ Arquivos em `infra/terraform/`:
 | `lambda.tf` | Lambda `zerocast-api` (Node 24, arm64, 512 MB, 10 s, concorrência reservada 5), log group com retenção de 14 dias, papel de execução, Function URL `NONE` e as duas permissões públicas da Function URL. |
 | `ssm.tf` | Permissão da Lambda para ler `/zerocast/api/*` e decifrar com a chave `aws/ssm`. **Não cria os valores.** |
 | `acm.tf` | Certificado de `api.zerocast.dev` em `us-east-1`, validado por DNS no Cloudflare. |
-| `cloudfront.tf` | Distribuição com alias `api.zerocast.dev`, origem na Function URL (`https-only`, cabeçalho `x-origin-secret`), sem cache (`CachingDisabled`) e política de origem própria (todos os cookies e query strings; cabeçalhos `Origin`, `Content-Type`, `Accept`, `User-Agent`, `CloudFront-Viewer-Address`, `Access-Control-Request-Method` e `Access-Control-Request-Headers`, os dois últimos para o preflight de CORS). |
+| `cloudfront.tf` | Distribuição com alias `api.zerocast.dev`, origem na Function URL (`https-only`, cabeçalho `x-origin-secret`), sem cache (`CachingDisabled`) e a política de origem gerenciada `Managed-AllViewerExceptHostHeader` (todos os cabeçalhos menos `Host`, todos os cookies e query strings, e `CloudFront-Viewer-Address`; o plano Free não aceita política customizada). |
 | `dns.tf` | CNAME `api` → CloudFront (*DNS only*) e os registros do Resend. |
 | `github-oidc.tf` | Provedor OIDC do GitHub e o papel `zerocast-api-deploy` (só `UpdateFunctionCode`, `GetFunction` e `GetFunctionConfiguration` na `zerocast-api`, só para `repo:IgorLAP/zerocast:environment:production`). |
 | `outputs.tf` | `cloudfront_domain_name`, `cloudfront_distribution_id`, `lambda_function_name`, `lambda_function_url`, `deploy_role_arn`. |
@@ -251,7 +251,7 @@ terraform plan   # esperado: No changes
 
 6. Confira no console da AWS e tire prints:
    - **Lambda → Functions → `zerocast-api`** (região São Paulo): runtime Node.js 24.x, arm64, 512 MB, timeout 10 s, concorrência reservada 5, variáveis de ambiente (sem segredos), aba **Function URL** com auth `NONE`.
-   - **CloudFront → Distributions**: alias `api.zerocast.dev`, origem `*.lambda-url.sa-east-1.on.aws` com o cabeçalho `x-origin-secret`, comportamento padrão com `CachingDisabled` e a política de origem `zerocast-api`.
+   - **CloudFront → Distributions**: alias `api.zerocast.dev`, origem `*.lambda-url.sa-east-1.on.aws` com o cabeçalho `x-origin-secret`, comportamento padrão com `CachingDisabled` e a política de origem `Managed-AllViewerExceptHostHeader`.
    - **Certificate Manager** (região **N. Virginia / us-east-1**): `api.zerocast.dev` com estado **Issued**.
    - **IAM → Identity providers**: `token.actions.githubusercontent.com`; **IAM → Roles → `zerocast-api-deploy`**: relação de confiança com `repo:IgorLAP/zerocast:environment:production`.
    - **CloudWatch → Log groups**: `/aws/lambda/zerocast-api` com retenção de 14 dias.
@@ -262,7 +262,7 @@ terraform plan   # esperado: No changes
 O provider da AWS (6.74) tem o recurso `aws_pricingplanmanager_subscription`, mas a assinatura do plano CloudFront exige uma web ACL do WAF entre os recursos. Criada pelo Terraform, essa web ACL seria cobrada por hora até a assinatura entrar em vigor (e para sempre, se a assinatura falhasse). Pelo console, o plano cria e cobre a web ACL de uma vez. Por isso este passo é manual; o Terraform já ignora a web ACL que o plano associa à distribuição (`ignore_changes = [web_acl_id]`).
 
 1. Em **CloudFront → Distributions**, abra a distribuição de `api.zerocast.dev` (ID em `terraform output cloudfront_distribution_id`).
-   Antes de assinar, confira na página do plano de preço que o plano **Free** aceita esta distribuição: origem customizada (a Function URL) e política de requisição de origem própria (`zerocast-api`). Se o console disser que ela não é elegível, ou se o Free não aparecer como opção, **pare aqui e avise o agente/controlador**, com um print da mensagem. Não deixe a distribuição no modelo pago por uso (*pay-as-you-go*) sem avisar: se for preciso, desative a distribuição (**Disable**) até decidirmos.
+   Antes de assinar, confira na página do plano de preço que o plano **Free** aceita esta distribuição: origem customizada (a Function URL) e política de requisição de origem gerenciada (`Managed-AllViewerExceptHostHeader`). Política de origem customizada deixa o Free e o Pro desabilitados (tooltip "custom origin request policies"); por isso o Terraform usa a gerenciada. Se o console disser que ela não é elegível, ou se o Free não aparecer como opção, **pare aqui e avise o agente/controlador**, com um print da mensagem. Não deixe a distribuição no modelo pago por uso (*pay-as-you-go*) sem avisar: se for preciso, desative a distribuição (**Disable**) até decidirmos.
 2. Procure a seção/aba de **plano de preço** (Pricing plan / Flat-rate plan) e escolha **Free** (US$ 0/mês, 1 milhão de requisições e 100 GB por mês, sem cobrança de excedente). Aceite a criação da web ACL proposta pelo assistente.
 3. Confirme que o plano aparece como **Free** e **ativo**. Tire um print.
 4. Rode `terraform plan` de novo: não deve haver mudanças.

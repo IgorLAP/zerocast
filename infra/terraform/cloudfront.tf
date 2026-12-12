@@ -8,37 +8,12 @@ data "aws_cloudfront_cache_policy" "caching_disabled" {
   name = "Managed-CachingDisabled"
 }
 
-# Repassa à API o que ela usa: sessão (cookies), query strings, CSRF (Origin, Content-Type)
-# o IP do cliente (CloudFront-Viewer-Address) e o preflight de CORS (Access-Control-Request-*).
-# Sem Host: a Function URL exige o próprio domínio.
-resource "aws_cloudfront_origin_request_policy" "api" {
-  name = "zerocast-api"
-  # Campo da AWS: mantido em ASCII, sem acentos.
-  comment = "Cookies, query strings e cabecalhos usados pela API (sem Host)"
-
-  cookies_config {
-    cookie_behavior = "all"
-  }
-
-  query_strings_config {
-    query_string_behavior = "all"
-  }
-
-  headers_config {
-    header_behavior = "whitelist"
-
-    headers {
-      items = [
-        "Origin",
-        "Content-Type",
-        "Accept",
-        "User-Agent",
-        "CloudFront-Viewer-Address",
-        "Access-Control-Request-Method",
-        "Access-Control-Request-Headers",
-      ]
-    }
-  }
+# Política gerenciada (o plano CloudFront Free não aceita política de origem customizada).
+# Repassa todos os cabeçalhos do visitante exceto Host (a Function URL exige o próprio
+# domínio), todos os cookies e query strings, e os cabeçalhos de localização do visitante,
+# entre eles CloudFront-Viewer-Address, de onde a API tira o IP do cliente.
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
+  name = "Managed-AllViewerExceptHostHeader"
 }
 
 resource "aws_cloudfront_distribution" "api" {
@@ -73,7 +48,7 @@ resource "aws_cloudfront_distribution" "api" {
     cached_methods           = ["GET", "HEAD"]
     compress                 = true
     cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
-    origin_request_policy_id = aws_cloudfront_origin_request_policy.api.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
   }
 
   restrictions {
