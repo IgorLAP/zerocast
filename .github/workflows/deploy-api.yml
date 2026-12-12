@@ -1,0 +1,73 @@
+name: Deploy da API
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # O deploy só roda para o CI de um push na main deste repositório (nunca de PR/fork).
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+
+      - run: pnpm nx build api
+
+      - name: Migrações
+        run: pnpm nx run api:db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
+
+      - name: Seed do admin e do catálogo
+        run: pnpm nx run api:db:seed
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_INITIAL_PASSWORD: ${{ secrets.ADMIN_INITIAL_PASSWORD }}
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: sa-east-1
+
+      - name: Publicar o código da Lambda
+        run: |
+          aws lambda update-function-code \
+            --function-name zerocast-api \
+            --zip-file fileb://apps/api/dist/lambda/api.zip
+          aws lambda wait function-updated --function-name zerocast-api
+
+      - name: Fumaça (passa pelo CloudFront, SSM e banco)
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://api.zerocast.dev/films

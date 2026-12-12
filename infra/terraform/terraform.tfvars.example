@@ -1,0 +1,23 @@
+# Copie para terraform.tfvars (ignorado pelo git) e preencha. Nada aqui é versionado com valor real.
+
+# Perfil local da AWS usado no plan/apply (aws configure sso --profile zerocast).
+aws_profile = "zerocast"
+
+# Zone ID de zerocast.dev (painel do Cloudflare > zerocast.dev > Overview > API).
+cloudflare_zone_id = "<zone_id_de_32_caracteres_hex>"
+
+# Não preencha aqui: passe pela sessão do terminal (export TF_VAR_origin_secret=...),
+# com o mesmo valor do parâmetro SSM /zerocast/api/ORIGIN_SECRET.
+# origin_secret = "<openssl rand -hex 32>"
+
+# Registros DNS do Resend (painel do Resend > Domains > zerocast.dev), um por linha da tabela.
+# Copie o conteúdo inteiro de cada valor (o painel mostra cortado). Sem _dmarc se já existir um no Cloudflare.
+resend_dns_records = [
+  { type = "TXT", name = "resend._domainkey", content = "p=<chave_publica_dkim>" },
+  { type = "CNAME", name = "rsend", content = "<valor_do_painel>.mta.net" },
+  { type = "CNAME", name = "send", content = "<valor_do_painel>.mta.net" },
+  { type = "TXT", name = "_dmarc", content = "v=DMARC1; p=none;" },
+]
+
+# Pacote da API para o primeiro deploy (padrão já aponta para o build do Nx).
+# lambda_zip_path = "../../apps/api/dist/lambda/api.zip"

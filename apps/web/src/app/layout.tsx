@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { AccountMenu } from '../components/account-menu';
 import '@zerocast/design-system/tokens.css';
 import './globals.css';
 
@@ -15,6 +16,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <header className="site-header">
           <Link href="/">zerocast</Link>
+          <AccountMenu />
         </header>
         <main>{children}</main>
       </body>

@@ -1,22 +1,24 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getFilm, listFilms } from '@zerocast/catalog';
 import Link from 'next/link';
+import { WatchlistButton } from '../../../components/watchlist-button';
 import { FilmAttribution } from '../../../components/film-attribution';
 import { VideoPlayer } from '../../../components/player/video-player';
+import { fetchFilm, fetchFilms } from '../../../lib/api/films';
 import { mediaUrl } from '../../../lib/media-url';
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const dynamicParams = false;
+export const revalidate = 300;
+export const dynamicParams = true;
 
-export function generateStaticParams() {
-  return listFilms().map(({ slug }) => ({ slug }));
+export async function generateStaticParams() {
+  return (await fetchFilms()).map(({ slug }) => ({ slug }));
 }
 
 async function loadFilm(params: Props['params']) {
   const { slug } = await params;
-  return getFilm(slug) ?? notFound();
+  return (await fetchFilm(slug)) ?? notFound();
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -37,6 +39,7 @@ export default async function FilmPage({ params }: Props) {
         src={mediaUrl(film.masterPath)}
         poster={mediaUrl(film.posterPath)}
         title={film.title}
+        filmSlug={film.slug}
         subtitles={film.subtitles.map(({ lang, label, path, default: isDefault }) => ({
           src: mediaUrl(path),
           lang,
@@ -48,6 +51,7 @@ export default async function FilmPage({ params }: Props) {
       <p className="muted">
         <span>{film.year}</span> · <span>{Math.floor(film.durationSeconds / 60)} min</span>
       </p>
+      <WatchlistButton filmSlug={film.slug} />
       <p>{film.synopsis}</p>
       <FilmAttribution license={film.license} />
     </article>

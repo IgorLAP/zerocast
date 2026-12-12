@@ -26,6 +26,14 @@ const mock = vi.hoisted(() => {
 });
 vi.mock('hls.js', () => ({ default: mock.FakeHls }));
 
+const progress = vi.hoisted(() => ({ resumeAt: null as number | null, slugs: [] as unknown[] }));
+vi.mock('./use-watch-progress', () => ({
+  useWatchProgress: (_video: unknown, slug: unknown) => {
+    progress.slugs.push(slug);
+    return { resumeAt: progress.resumeAt };
+  },
+}));
+
 function inst(index: number) {
   const instance = mock.instances[index];
   if (!instance) throw new Error(`sem instância Hls #${index}`);
@@ -62,6 +70,8 @@ describe('VideoPlayer', () => {
 
   beforeEach(() => {
     mock.instances.length = 0;
+    progress.resumeAt = null;
+    progress.slugs.length = 0;
     mock.FakeHls.isSupported.mockReturnValue(true);
     fakeTrack.mode = 'showing';
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
@@ -267,5 +277,48 @@ describe('VideoPlayer', () => {
   it('c sem legenda padrão não quebra', () => {
     render(<VideoPlayer src={SRC} poster="p" title="T" subtitles={[]} />);
     expect(() => fireEvent.keyDown(screen.getByTestId('player'), { key: 'c' })).not.toThrow();
+  });
+
+  it('sem retomada não mostra aviso', () => {
+    renderPlayer();
+    expect(screen.queryByText(/Continuando de/)).toBeNull();
+  });
+
+  it('com resumeAt mostra o aviso, posiciona nos metadados e "Começar do início" volta a 0', () => {
+    progress.resumeAt = 754;
+    const { video } = renderPlayer();
+    expect(screen.getByText('Continuando de 12:34')).toBeTruthy();
+    fireEvent(video, new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(754);
+    fireEvent.click(screen.getByRole('button', { name: 'Começar do início' }));
+    expect(video.currentTime).toBe(0);
+    expect(screen.queryByText(/Continuando de/)).toBeNull();
+  });
+
+  it('com metadados já carregados posiciona imediatamente, uma só vez', () => {
+    progress.resumeAt = 754;
+    Object.defineProperty(HTMLMediaElement.prototype, 'readyState', {
+      configurable: true,
+      get: () => 1,
+    });
+    const { video } = renderPlayer();
+    expect(video.currentTime).toBe(754);
+    video.currentTime = 30;
+    fireEvent(video, new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(30);
+    Reflect.deleteProperty(HTMLMediaElement.prototype, 'readyState');
+  });
+
+  it('"Começar do início" cancela a retomada pendente', () => {
+    progress.resumeAt = 754;
+    const { video } = renderPlayer();
+    fireEvent.click(screen.getByRole('button', { name: 'Começar do início' }));
+    fireEvent(video, new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(0);
+  });
+
+  it('repassa filmSlug ao hook', () => {
+    render(<VideoPlayer src={SRC} poster="p" title="T" subtitles={[]} filmSlug="sintel" />);
+    expect(progress.slugs).toContain('sintel');
   });
 });

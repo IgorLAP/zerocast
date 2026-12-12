@@ -1,0 +1,90 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mock = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  hasSessionHint: vi.fn(),
+  clearSessionHint: vi.fn(),
+  push: vi.fn(),
+}));
+vi.mock('../lib/api/client', () => ({ apiFetch: mock.apiFetch }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mock.push }) }));
+vi.mock('../lib/session-hint', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/session-hint')>()),
+  hasSessionHint: mock.hasSessionHint,
+  clearSessionHint: mock.clearSessionHint,
+}));
+
+import { announceSessionChange } from '../lib/session-hint';
+import { AccountMenu } from './account-menu';
+
+const me = { id: '1', email: 'ana@example.com', role: 'user', emailConfirmed: true };
+
+describe('AccountMenu', () => {
+  beforeEach(() => {
+    mock.apiFetch.mockReset();
+    mock.hasSessionHint.mockReset();
+    mock.clearSessionHint.mockReset();
+    mock.push.mockReset();
+  });
+  afterEach(cleanup);
+
+  it('sem dica não chama /me e mostra Entrar', () => {
+    mock.hasSessionHint.mockReturnValue(false);
+    render(<AccountMenu />);
+    expect(screen.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe('/entrar');
+    expect(mock.apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('com dica e /me ok mostra e-mail e links', async () => {
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockResolvedValue(me);
+    render(<AccountMenu />);
+    expect(await screen.findByText('ana@example.com')).toBeTruthy();
+    expect(mock.apiFetch).toHaveBeenCalledWith('/me');
+    expect(screen.getByRole('link', { name: 'Minha conta' }).getAttribute('href')).toBe('/conta');
+    expect(screen.getByRole('button', { name: 'Sair' })).toBeTruthy();
+  });
+
+  it('com dica e 401 volta a Entrar', async () => {
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockRejectedValue({ status: 401, code: 'unauthenticated' });
+    render(<AccountMenu />);
+    expect(await screen.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('erro diferente de 401 também mostra Entrar', async () => {
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockRejectedValue(new Error('rede'));
+    render(<AccountMenu />);
+    expect(await screen.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('Sair chama logout, limpa a dica e vai para a home', async () => {
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockResolvedValueOnce(me).mockResolvedValueOnce(undefined);
+    render(<AccountMenu />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+    await waitFor(() => expect(mock.push).toHaveBeenCalledWith('/'));
+    expect(mock.apiFetch).toHaveBeenLastCalledWith('/auth/logout', { method: 'POST' });
+    expect(mock.clearSessionHint).toHaveBeenCalled();
+    expect(await screen.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('Sair sai mesmo se a API falhar', async () => {
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockResolvedValueOnce(me).mockRejectedValueOnce(new Error('rede'));
+    render(<AccountMenu />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+    await waitFor(() => expect(mock.push).toHaveBeenCalledWith('/'));
+  });
+
+  it('reage ao evento de mudança de sessão', async () => {
+    mock.hasSessionHint.mockReturnValue(false);
+    render(<AccountMenu />);
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockResolvedValue(me);
+    act(() => announceSessionChange());
+    expect(await screen.findByText('ana@example.com')).toBeTruthy();
+  });
+});

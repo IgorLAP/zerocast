@@ -1,0 +1,344 @@
+import type { INestApplication } from '@nestjs/common';
+import type { Me } from '@zerocast/contracts';
+import { eq } from 'drizzle-orm';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import request from 'supertest';
+import { resetDb } from '../../test/setup-db.js';
+import { createApp } from '../create-app.js';
+import { DB, type Database } from '../db/db.module.js';
+import { emailTokens, users } from '../db/schema.js';
+import { Logger } from '@nestjs/common';
+import { AuthService } from './auth.service.js';
+import { MAILER, type Mailer } from '../mail/mailer.js';
+import { testEnv } from '../testing/test-env.js';
+
+const ORIGIN = 'http://localhost:3000';
+const PASSWORD = 'senha-segura-123';
+
+describe('auth', () => {
+  let app: INestApplication;
+  let db: Database;
+  let outbox: string;
+
+  beforeEach(async () => {
+    outbox = join(mkdtempSync(join(tmpdir(), 'zc-outbox-')), 'outbox.jsonl');
+    app = await createApp(testEnv({ mailer: 'file', mailOutboxFile: outbox }));
+    db = app.get<Database>(DB);
+    await resetDb(db);
+    app.get(AuthService, { strict: false }).registerMinResponseMs = 0;
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const emails = (): { to: string; confirmUrl: string }[] => {
+    try {
+      return readFileSync(outbox, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as { to: string; confirmUrl: string });
+    } catch {
+      return [];
+    }
+  };
+  const tokenOf = (url: string) => new URL(url).searchParams.get('token')!;
+
+  const post = (path: string, body: unknown, cookie?: string) => {
+    const req = request(app.getHttpServer()).post(path).set('Origin', ORIGIN);
+    if (cookie) req.set('Cookie', cookie);
+    return req.send(body as object);
+  };
+  const register = (email = 'foo@example.com', extra: object = {}) =>
+    post('/auth/register', { email, password: PASSWORD, acceptedPrivacy: true, ...extra });
+  const sessionCookie = (res: request.Response) =>
+    (res.headers['set-cookie'] as unknown as string[])
+      .map((c) => c.split(';')[0]!)
+      .filter((c) => c.startsWith('zc_session='))
+      .join('');
+
+  async function confirmed(email = 'foo@example.com') {
+    await register(email);
+    const sent = emails().at(-1)!;
+    return post('/auth/confirm', { token: tokenOf(sent.confirmUrl) });
+  }
+
+  describe('POST /auth/register', () => {
+    it('normaliza o e-mail, responde 202 {} e envia a confirmação', async () => {
+      const res = await register(' Foo@Example.com ');
+      expect(res.status).toBe(202);
+      expect(res.body).toEqual({});
+      const sent = emails();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.to).toBe('foo@example.com');
+      expect(sent[0]!.confirmUrl.startsWith(`${ORIGIN}/confirmar?token=`)).toBe(true);
+      const [user] = await db.select().from(users);
+      expect(user!.email).toBe('foo@example.com');
+      expect(user!.passwordHash).toMatch(/^\$argon2id\$/);
+      expect(user!.emailConfirmedAt).toBeNull();
+    });
+
+    it('e-mail repetido → 202 idêntico e nenhum novo e-mail', async () => {
+      const first = await register();
+      const again = await register('FOO@example.com');
+      expect(again.status).toBe(first.status);
+      expect(again.body).toEqual(first.body);
+      expect(emails()).toHaveLength(1);
+      expect(await db.select().from(users)).toHaveLength(1);
+    });
+
+    it('validação: sem acceptedPrivacy, false, senha curta/longa, e-mail inválido → 400', async () => {
+      const base = { email: 'a@b.co', password: PASSWORD, acceptedPrivacy: true };
+      const semAceite = { email: base.email, password: base.password };
+      for (const body of [
+        semAceite,
+        { ...base, acceptedPrivacy: false },
+        { ...base, password: '123456789' },
+        { ...base, password: 'x'.repeat(129) },
+        { ...base, email: 'não-é-email' },
+        { ...base, extra: 1 },
+      ]) {
+        const res = await post('/auth/register', body);
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({ code: 'validation_failed' });
+      }
+      expect(emails()).toHaveLength(0);
+    });
+
+    it('senha de 10 e de 128 caracteres são aceitas', async () => {
+      expect((await register('a@b.co', { password: 'x'.repeat(10) })).status).toBe(202);
+      expect((await register('c@d.co', { password: 'x'.repeat(128) })).status).toBe(202);
+    });
+
+    it('toda resposta de cadastro espera o piso, com e-mail novo ou já existente', async () => {
+      const floor = 300;
+      app.get(AuthService, { strict: false }).registerMinResponseMs = floor;
+      for (const email of ['novo@x.co', 'novo@x.co']) {
+        const started = Date.now();
+        expect((await register(email)).status).toBe(202);
+        expect(Date.now() - started).toBeGreaterThanOrEqual(floor - 10);
+      }
+      expect(emails()).toHaveLength(1);
+    });
+
+    it('6º cadastro do mesmo IP em 1 h → 429', async () => {
+      for (let i = 0; i < 5; i++) expect((await register(`u${i}@x.co`)).status).toBe(202);
+      const res = await register('u6@x.co');
+      expect(res.status).toBe(429);
+      expect(res.body).toMatchObject({ code: 'rate_limited' });
+    });
+
+    it('falha do e-mail é registrada e o cadastro segue 202', async () => {
+      const mailer = app.get<Mailer>(MAILER, { strict: false });
+      vi.spyOn(mailer, 'sendConfirmation').mockRejectedValue(new Error('smtp fora'));
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const res = await register();
+      expect(res.status).toBe(202);
+      expect(res.body).toEqual({});
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('smtp fora'));
+      expect(await db.select().from(users)).toHaveLength(1);
+    });
+  });
+
+  describe('POST /auth/confirm', () => {
+    it('confirma, devolve Me e abre a sessão (zc_session HttpOnly + zc_logged)', async () => {
+      await register();
+      const token = tokenOf(emails()[0]!.confirmUrl);
+      const res = await post('/auth/confirm', { token });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        email: 'foo@example.com',
+        role: 'user',
+        emailConfirmed: true,
+      });
+      const cookies = (res.headers['set-cookie'] as unknown as string[]).join('\n');
+      expect(cookies).toMatch(/zc_session=[^;]+;.*HttpOnly/);
+      expect(cookies).toMatch(/zc_logged=1/);
+      const me = await request(app.getHttpServer()).get('/me').set('Cookie', sessionCookie(res));
+      expect(me.status).toBe(200);
+    });
+
+    it('segundo uso do mesmo token → 400 invalid_token', async () => {
+      await register();
+      const token = tokenOf(emails()[0]!.confirmUrl);
+      expect((await post('/auth/confirm', { token })).status).toBe(200);
+      const res = await post('/auth/confirm', { token });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        code: 'invalid_token',
+        message: 'Este link de confirmação é inválido ou expirou.',
+      });
+    });
+
+    it('duas confirmações simultâneas: uma passa e a outra falha', async () => {
+      await register();
+      const token = tokenOf(emails()[0]!.confirmUrl);
+      const results = await Promise.all([
+        post('/auth/confirm', { token }),
+        post('/auth/confirm', { token }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    });
+
+    it('token expirado → 400 invalid_token e o e-mail continua não confirmado', async () => {
+      await register();
+      const token = tokenOf(emails()[0]!.confirmUrl);
+      await db.update(emailTokens).set({ expiresAt: new Date(Date.now() - 1000) });
+      const res = await post('/auth/confirm', { token });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ code: 'invalid_token' });
+      const [user] = await db.select().from(users);
+      expect(user!.emailConfirmedAt).toBeNull();
+    });
+
+    it('token adulterado, vazio ou ausente → 400', async () => {
+      await register();
+      const token = tokenOf(emails()[0]!.confirmUrl);
+      const adulterado = await post('/auth/confirm', { token: `${token}x` });
+      expect(adulterado.status).toBe(400);
+      expect(adulterado.body).toMatchObject({ code: 'invalid_token' });
+      expect((await post('/auth/confirm', { token: '' })).status).toBe(400);
+      expect((await post('/auth/confirm', {})).status).toBe(400);
+    });
+  });
+
+  describe('POST /auth/resend-confirmation', () => {
+    it('sem sessão → 401', async () => {
+      expect((await post('/auth/resend-confirmation', {})).status).toBe(401);
+    });
+
+    it('não confirmado: 202, novo e-mail e o link antigo deixa de valer', async () => {
+      await register();
+      const first = tokenOf(emails()[0]!.confirmUrl);
+      const login = await post('/auth/login', { email: 'foo@example.com', password: PASSWORD });
+      const cookie = sessionCookie(login);
+      const res = await post('/auth/resend-confirmation', {}, cookie);
+      expect(res.status).toBe(202);
+      expect(res.body).toEqual({});
+      expect(emails()).toHaveLength(2);
+      expect((await post('/auth/confirm', { token: first })).status).toBe(400);
+      expect(
+        (await post('/auth/confirm', { token: tokenOf(emails()[1]!.confirmUrl) })).status,
+      ).toBe(200);
+    });
+
+    it('falha do e-mail no reenvio: 202, registra e o link antigo continua valendo', async () => {
+      await register();
+      const first = tokenOf(emails()[0]!.confirmUrl);
+      const login = await post('/auth/login', { email: 'foo@example.com', password: PASSWORD });
+      const mailer = app.get<Mailer>(MAILER, { strict: false });
+      vi.spyOn(mailer, 'sendConfirmation').mockRejectedValue(new Error('smtp fora'));
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const res = await post('/auth/resend-confirmation', {}, sessionCookie(login));
+      expect(res.status).toBe(202);
+      expect(logged).toHaveBeenCalledTimes(1);
+      vi.restoreAllMocks();
+      expect((await post('/auth/confirm', { token: first })).status).toBe(200);
+    });
+
+    it('já confirmado: 202 sem enviar', async () => {
+      const res = await confirmed();
+      const out = await post('/auth/resend-confirmation', {}, sessionCookie(res));
+      expect(out.status).toBe(202);
+      expect(emails()).toHaveLength(1);
+    });
+
+    it('4º reenvio em 1 h → 429', async () => {
+      await register();
+      const login = await post('/auth/login', { email: 'foo@example.com', password: PASSWORD });
+      const cookie = sessionCookie(login);
+      for (let i = 0; i < 3; i++) {
+        expect((await post('/auth/resend-confirmation', {}, cookie)).status).toBe(202);
+      }
+      expect((await post('/auth/resend-confirmation', {}, cookie)).status).toBe(429);
+    });
+  });
+
+  describe('POST /auth/login', () => {
+    beforeEach(async () => {
+      await confirmed();
+    });
+
+    it('e-mail em outra caixa → 200 Me com cookies', async () => {
+      const res = await post('/auth/login', { email: 'FOO@example.com', password: PASSWORD });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ email: 'foo@example.com', emailConfirmed: true });
+      expect((res.headers['set-cookie'] as unknown as string[]).join('\n')).toMatch(
+        /zc_session=.*HttpOnly/,
+      );
+    });
+
+    it('senha errada e e-mail inexistente → 401 com a mesma mensagem', async () => {
+      const wrong = await post('/auth/login', { email: 'foo@example.com', password: 'errada' });
+      const ghost = await post('/auth/login', { email: 'nao@existe.co', password: 'errada' });
+      expect(wrong.status).toBe(401);
+      expect(ghost.status).toBe(401);
+      expect(wrong.body).toMatchObject({
+        code: 'invalid_credentials',
+        message: 'E-mail ou senha incorretos.',
+      });
+      expect(ghost.body).toEqual(wrong.body);
+    });
+
+    it('6º login errado do mesmo e-mail em 15 min → 429', async () => {
+      for (let i = 0; i < 5; i++) {
+        const res = await post('/auth/login', { email: 'foo@example.com', password: 'errada' });
+        expect(res.status).toBe(401);
+      }
+      const res = await post('/auth/login', { email: 'foo@example.com', password: 'errada' });
+      expect(res.status).toBe(429);
+      expect(res.body).toMatchObject({ code: 'rate_limited' });
+    });
+
+    it('11ª tentativa do mesmo IP (e-mails diferentes) → 429', async () => {
+      for (let i = 0; i < 10; i++) {
+        const res = await post('/auth/login', { email: `x${i}@x.co`, password: 'errada' });
+        expect(res.status).toBe(401);
+      }
+      expect((await post('/auth/login', { email: 'y@x.co', password: 'errada' })).status).toBe(429);
+    });
+
+    it('corpo inválido → 400', async () => {
+      expect((await post('/auth/login', { email: 'foo@example.com' })).status).toBe(400);
+    });
+  });
+
+  describe('logout e /me', () => {
+    it('logout → 204, limpa cookies e o cookie antigo dá 401 em /me', async () => {
+      const login = await confirmed();
+      const cookie = sessionCookie(login);
+      const out = await post('/auth/logout', {}, cookie);
+      expect(out.status).toBe(204);
+      const cleared = (out.headers['set-cookie'] as unknown as string[]).join('\n');
+      expect(cleared).toMatch(/zc_session=;.*Expires=Thu, 01 Jan 1970/);
+      expect(cleared).toMatch(/zc_logged=;.*Expires=Thu, 01 Jan 1970/);
+      const me = await request(app.getHttpServer()).get('/me').set('Cookie', cookie);
+      expect(me.status).toBe(401);
+    });
+
+    it('logout sem sessão → 204', async () => {
+      expect((await post('/auth/logout', {})).status).toBe(204);
+    });
+
+    it('usuário não confirmado acessa /me com emailConfirmed: false', async () => {
+      await register();
+      const login = await post('/auth/login', { email: 'foo@example.com', password: PASSWORD });
+      const me = await request(app.getHttpServer()).get('/me').set('Cookie', sessionCookie(login));
+      expect(me.status).toBe(200);
+      expect(me.body as Me).toMatchObject({ email: 'foo@example.com', emailConfirmed: false });
+      const [row] = await db.select().from(users).where(eq(users.email, 'foo@example.com'));
+      expect((me.body as Me).id).toBe(row!.id);
+    });
+
+    it('GET /me sem sessão → 401', async () => {
+      expect((await request(app.getHttpServer()).get('/me')).status).toBe(401);
+    });
+  });
+
+  it('POST sem Origin é barrado pelo CSRF', async () => {
+    const res = await request(app.getHttpServer()).post('/auth/logout').send({});
+    expect(res.status).toBe(403);
+  });
+});

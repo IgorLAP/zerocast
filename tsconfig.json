@@ -11,6 +11,9 @@
     },
     {
       "path": "./tools/media"
+    },
+    {
+      "path": "./apps/api"
     }
   ],
   "compilerOptions": {}

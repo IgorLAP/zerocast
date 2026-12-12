@@ -1,0 +1,53 @@
+variable "aws_profile" {
+  description = "Perfil local da AWS (ex.: SSO) usado no plan/apply. null usa a cadeia padrão de credenciais (ex.: OIDC no CI)."
+  type        = string
+  default     = null
+}
+
+variable "cloudflare_zone_id" {
+  description = "Zone ID de zerocast.dev no Cloudflare (Overview do domínio, coluna da direita). Por variável para que o token precise só de Zone:DNS:Edit."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{32}$", var.cloudflare_zone_id))
+    error_message = "cloudflare_zone_id deve ter 32 caracteres hexadecimais."
+  }
+}
+
+variable "origin_secret" {
+  description = "Mesmo valor do parâmetro SSM /zerocast/api/ORIGIN_SECRET; o CloudFront o envia no cabeçalho x-origin-secret."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{64}$", var.origin_secret))
+    error_message = "origin_secret deve ter 64 caracteres hexadecimais minúsculos (gere com: openssl rand -hex 32)."
+  }
+}
+
+variable "resend_dns_records" {
+  description = "Registros DNS pedidos pelo Resend para verificar zerocast.dev, copiados do painel. name relativo à zona (ex.: send, resend._domainkey) ou completo."
+  type = list(object({
+    type     = string
+    name     = string
+    content  = string
+    priority = optional(number)
+  }))
+  default = []
+
+  validation {
+    condition     = alltrue([for r in var.resend_dns_records : contains(["MX", "TXT", "CNAME"], r.type)])
+    error_message = "resend_dns_records aceita só os tipos MX, TXT e CNAME."
+  }
+
+  validation {
+    condition     = alltrue([for r in var.resend_dns_records : r.type != "MX" || r.priority != null])
+    error_message = "Registros MX precisam de priority."
+  }
+}
+
+variable "lambda_zip_path" {
+  description = "Pacote da API usado só na criação da Lambda (pnpm nx build api); depois o CI publica o código."
+  type        = string
+  default     = "../../apps/api/dist/lambda/api.zip"
+}

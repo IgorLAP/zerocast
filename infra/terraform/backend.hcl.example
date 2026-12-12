@@ -1,0 +1,4 @@
+# Copie para backend.hcl (ignorado pelo git) e troque <account_id> pelo Account ID do Cloudflare.
+endpoints = {
+  s3 = "https://<account_id>.r2.cloudflarestorage.com"
+}
