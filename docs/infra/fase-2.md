@@ -238,7 +238,16 @@ rm fase-2.tfplan   # o plano salvo contém o origin_secret em claro
 
    O `plan` deve mostrar só criações (cerca de 20 recursos). O `apply` espera a validação do certificado (alguns minutos) e a criação da distribuição (de 5 a 15 minutos). No fim, ele mostra os outputs; guarde `deploy_role_arn` (passo 8) e `lambda_function_url` (passo 7). Para ver de novo: `terraform output`.
 
-   Se o `init` ou o `plan` falhar com erro de lock (escrita condicional não suportada pelo R2), apague a linha `use_lockfile = true` de `backend.tf`, rode `terraform init -reconfigure -backend-config=backend.hcl` e anote aqui que o estado ficou sem lock (o CI deve rodar no máximo um `apply` por vez).
+   Se o `init` ou o `plan` falhar com erro de lock (escrita condicional não suportada pelo R2), apague a linha `use_lockfile = true` de `backend.tf`, rode `terraform init -reconfigure -backend-config=backend.hcl` e anote aqui que o estado ficou sem lock (o CI deve rodar no máximo um `apply` por vez). (Em 2026-12-12 o lock no R2 funcionou.)
+
+   No PowerShell, ponha entre aspas os argumentos com `=` e ponto (`terraform init "-backend-config=backend.hcl"`, `terraform plan "-out=fase-2.tfplan"`); sem aspas, o PowerShell quebra o argumento no ponto e o Terraform responde `No positional arguments are expected`.
+
+   Se o `apply` falhar em `aws_lambda_permission.url_public` com `ResourceConflictException: The statement id (FunctionURLAllowPublicAccess) provided already exists`, a AWS criou o statement sozinha junto com a Function URL `NONE` (aconteceu no apply de 2026-12-12). O statement criado é idêntico ao declarado; importe-o e confirme que o `plan` não mostra mudanças:
+
+```bash
+terraform import aws_lambda_permission.url_public zerocast-api/FunctionURLAllowPublicAccess
+terraform plan   # esperado: No changes
+```
 
 6. Confira no console da AWS e tire prints:
    - **Lambda → Functions → `zerocast-api`** (região São Paulo): runtime Node.js 24.x, arm64, 512 MB, timeout 10 s, concorrência reservada 5, variáveis de ambiente (sem segredos), aba **Function URL** com auth `NONE`.
