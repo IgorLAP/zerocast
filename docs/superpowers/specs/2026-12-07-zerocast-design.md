@@ -235,7 +235,7 @@ Ainda a definir por quem implementar, respeitando §5.1: hospedagem do app Next,
 1. **Streaming:** catálogo com os filmes Blender convertidos para HLS (conversão inicial pode ser feita localmente com FFmpeg e enviada ao R2), player adaptativo com legendas, deploy do app Next. *Já é demonstrável sozinho.*
 2. **API + contas:** NestJS + PostgreSQL, cadastro com confirmação de e-mail, login, catálogo servido pela API.
 3. **Upload e conversão:** URL pré-assinada, SQS, Lambda FFmpeg, status ao vivo, cotas, expiração.
-4. **Admin Angular + Design System compartilhado:** aprovação, fila, catálogo, comunicação com o Next.
+4. **Admin Angular + Design System compartilhado:** aprovação, fila, catálogo, comunicação com o Next. Inclui **tratamento de erros no front com toasts** (pedido do Igor em 2026-12-13, depois de um e-mail de confirmação recusado pelo Resend passar sem aviso): componente de toast no Design System e um ponto único no cliente da API que traduz `{ code, message }` em aviso. Restrição: o cadastro **continua** respondendo igual exista o e-mail ou não (§ proteção contra enumeração), então a falha de envio só pode aparecer no **reenvio** autenticado (`/auth/resend-confirmation`), que hoje engole o erro e responde 202 — passar a responder com erro quando o envio falhar. Se a fase 3 precisar de aviso de erro antes (upload, status), o toast é antecipado para ela.
 5. **Trava de custo + painel público de uso + AWS Budgets.**
 
 Testes, CI e a11y acompanham cada fase, não ficam para o fim.
