@@ -66,7 +66,7 @@ Tudo roda em cotas gratuitas **permanentes**, sem trial que expira. A única des
 | Vercel | Site Next.js | Hobby (uso não comercial) | Sem cobrança: o plano não tem faturamento |
 | AWS Lambda | API NestJS | *Always free*: 1 milhão de requisições e 400 mil GB-s por mês | Cobraria. Contido pela concorrência reservada de 5 e pelo teto de requisições do CloudFront Free |
 | AWS CloudFront | Frente da API em `api.` | Plano Free: US$ 0/mês, 1 milhão de requisições e 100 GB por mês | Sem cobrança de excedente |
-| AWS SSM, ACM, CloudWatch Logs | Segredos, certificado e logs (retenção de 14 dias) | Parâmetros Standard e certificado público sem custo; logs dentro da cota gratuita | Logs contidos pela retenção curta |
+| AWS SSM, KMS, ACM, CloudWatch Logs | Segredos, certificado e logs (retenção de 14 dias) | Parâmetros Standard e certificado público sem custo; os SecureString são decifrados pela chave gerenciada `aws/ssm` (20 mil requisições ao KMS por mês, *always free*); logs com 5 GB por mês *always free* | Logs contidos pela retenção curta; o KMS só é chamado na partida a frio da Lambda |
 | Neon | PostgreSQL | Free, sem cartão | Para ao atingir a cota; suspende o banco ocioso |
 | Resend | E-mail de confirmação | Free: 100 e-mails por dia, 3.000 por mês | Bloqueia o envio |
 | GitHub Actions | CI e deploy | Gratuito em repositório público | Sem cobrança |
