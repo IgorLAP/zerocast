@@ -64,9 +64,10 @@ export class AuthService implements OnModuleInit {
   }
 
   /**
-   * Resposta idêntica exista o e-mail ou não. Conta nova espera o envio do e-mail (ida e volta
-   * ao Resend) e a existente não; por isso toda resposta é segurada até `registerMinResponseMs`,
-   * para que o tempo não revele se o e-mail já tem cadastro.
+   * Resposta idêntica exista o e-mail ou não. Conta nova recebe a confirmação; e-mail que já tem
+   * conta recebe um aviso (no máximo 1 por hora), que pode ser pulado pelo limite. Por isso toda
+   * resposta é segurada até `registerMinResponseMs`, para que o tempo não revele se o e-mail já
+   * tem cadastro.
    */
   async register(email: string, password: string, ip: string): Promise<void> {
     await this.rateLimit.hit(`register:ip:${ip}`, 5, HOUR);
@@ -88,9 +89,28 @@ export class AuthService implements OnModuleInit {
       if (!user) return null;
       return this.insertConfirmationToken(tx, user.id);
     });
-    if (!created) return;
+    if (!created) {
+      // A senha digitada agora é descartada: a conta fica com a do primeiro cadastro.
+      await this.tryNotifyAccountExists(email);
+      return;
+    }
     // A pessoa pode pedir o reenvio; o cadastro não falha por isso.
     await this.trySendConfirmation(email, created);
+  }
+
+  /**
+   * Avisa o dono do endereço que alguém tentou cadastrá-lo de novo. O limite por e-mail (1 por
+   * hora) não pode virar 429, senão revelaria a conta; acima dele o aviso só não sai.
+   */
+  private async tryNotifyAccountExists(to: string): Promise<void> {
+    if (!(await this.rateLimit.tryHit(`register-exists:email:${to}`, 1, HOUR))) return;
+    try {
+      await this.mailer.sendAccountExists(to, this.loginUrl());
+    } catch (error) {
+      this.logger.error(
+        `Falha ao enviar o aviso de cadastro repetido: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async trySendConfirmation(to: string, token: string): Promise<boolean> {
@@ -217,6 +237,10 @@ export class AuthService implements OnModuleInit {
       expiresAt: new Date(Date.now() + CONFIRM_TTL_MS),
     });
     return token;
+  }
+
+  private loginUrl(): string {
+    return `${this.env.appBaseUrl.replace(/\/+$/, '')}/entrar`;
   }
 
   private confirmUrl(token: string): string {

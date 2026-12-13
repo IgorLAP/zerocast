@@ -33,6 +33,12 @@ describe('RateLimitService', () => {
     });
   });
 
+  it('tryHit conta igual ao hit, mas devolve false em vez de lançar', async () => {
+    await expect(service.tryHit('t', 1, 60)).resolves.toBe(true);
+    await expect(service.tryHit('t', 1, 60)).resolves.toBe(false);
+    await expect(service.tryHit('outra', 1, 60)).resolves.toBe(true);
+  });
+
   it('chave diferente não é afetada', async () => {
     await service.hit('k', 1, 60);
     await expect(service.hit('outra', 1, 60)).resolves.toBeUndefined();

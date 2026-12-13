@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testEnv } from '../testing/test-env.js';
+import { accountExistsEmail } from './account-exists-email.js';
 import { confirmationEmail } from './confirmation-email.js';
 import { FileMailer } from './file.mailer.js';
 import { LogMailer } from './log.mailer.js';
@@ -18,6 +19,22 @@ describe('confirmationEmail', () => {
     expect(mail.text).toContain('24 horas');
     expect(mail.html).toContain('http://x.co/confirmar?token=a&amp;b=&lt;c&gt;');
     expect(mail.html).toContain('24 horas');
+  });
+});
+
+describe('accountExistsEmail', () => {
+  it('avisa da tentativa, diz que a senha nova não vale e traz o link de entrada', () => {
+    const url = 'http://x.co/entrar?a=1&b=<c>';
+    const mail = accountExistsEmail(url);
+    expect(mail.subject).toBe('Tentativa de cadastro no zerocast');
+    for (const body of [mail.text, mail.html]) {
+      expect(body).toContain('já tem uma conta');
+      expect(body).toContain('senha do primeiro cadastro');
+      expect(body).toContain('Minha conta');
+      expect(body).toContain('nada mudou na sua conta');
+    }
+    expect(mail.text).toContain(url);
+    expect(mail.html).toContain('http://x.co/entrar?a=1&amp;b=&lt;c&gt;');
   });
 });
 
@@ -40,6 +57,18 @@ describe('ResendMailer', () => {
       from: 'zerocast <no-reply@zerocast.dev>',
       to: ['foo@example.com'],
       subject: 'Confirme seu e-mail no zerocast',
+    });
+  });
+
+  it('aviso de conta existente vai pela mesma API, com o assunto próprio', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await new ResendMailer('k', 'f').sendAccountExists('foo@example.com', 'http://x.co/entrar');
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({
+      from: 'f',
+      to: ['foo@example.com'],
+      subject: 'Tentativa de cadastro no zerocast',
     });
   });
 
@@ -93,9 +122,27 @@ describe('FileMailer e LogMailer', () => {
     expect(JSON.parse(lines[1]!)).toMatchObject({ to: 'c@d.co', confirmUrl: 'u2' });
   });
 
+  it('FileMailer marca o tipo de cada e-mail', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'zc-mail-')), 'outbox.jsonl');
+    const mailer = new FileMailer(file);
+    await mailer.sendConfirmation('a@b.co', 'u1');
+    await mailer.sendAccountExists('a@b.co', 'http://x.co/entrar');
+    const [confirmation, exists] = readFileSync(file, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(confirmation).toMatchObject({ kind: 'confirmation', confirmUrl: 'u1' });
+    expect(exists).toMatchObject({
+      to: 'a@b.co',
+      kind: 'account_exists',
+      loginUrl: 'http://x.co/entrar',
+    });
+  });
+
   it('LogMailer resolve sem enviar nada', async () => {
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await expect(new LogMailer().sendConfirmation('a@b.co', 'u')).resolves.toBeUndefined();
+    await expect(new LogMailer().sendAccountExists('a@b.co', 'u')).resolves.toBeUndefined();
   });
 });
 

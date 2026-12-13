@@ -1,9 +1,4 @@
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+import { escapeHtml } from './escape-html.js';
 
 export function confirmationEmail(confirmUrl: string): {
   subject: string;

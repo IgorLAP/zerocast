@@ -17,7 +17,7 @@ describe('Conta, progresso e minha lista', () => {
     cy.get('#register-password').type(PASSWORD);
     cy.get('#register-privacy').check();
     cy.contains('button', 'Criar conta').click();
-    cy.contains('[role=status]', `Enviamos um link de confirmação para ${email}`);
+    cy.contains('[role=status]', `Enviamos uma mensagem para ${email}`);
 
     // Confirmação pelo link do e-mail
     cy.task<{ confirmUrl: string } | null>('lastEmail', email).then((mail) => {

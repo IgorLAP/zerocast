@@ -39,7 +39,8 @@ export function RegisterForm() {
   if (sentTo) {
     return (
       <p role="status" tabIndex={-1} ref={statusRef}>
-        Enviamos um link de confirmação para {sentTo}. Ele vale por 24 horas.
+        Enviamos uma mensagem para {sentTo}. Se a conta for nova, ela traz o link de confirmação,
+        que vale por 24 horas. Se o e-mail já tinha conta, ela explica como entrar.
       </p>
     );
   }

@@ -52,7 +52,7 @@ Um recrutador consegue: criar conta, receber e confirmar o e-mail, entrar, assis
 - Pipeline de conversão, SQS, demonstração ao vivo (fase 3).
 - Admin Angular, modo admin demonstração na interface, Design System compartilhado (fase 4).
 - Trava de custo, painel de uso (fases 3 e 5).
-- Recuperação de senha por e-mail **[decisão do Claude: fica para depois; avaliar na fase 3 se fizer falta]**.
+- Recuperação de senha por e-mail **[decisão do Claude: fica para depois]**. **Entra na fase 3** (decidido com o Igor em 2026-12-13): o cadastro repetido não troca a senha (proteção contra tomada de conta), e sem redefinição quem esqueceu a senha do primeiro cadastro não tem saída. Fluxo previsto: "Esqueci minha senha" em `/entrar`, token de uso único por e-mail (mesmo modelo do `email_tokens`, propósito `reset_password`, validade curta), resposta idêntica exista o e-mail ou não, tela de nova senha e encerramento de todas as sessões ao trocar. O aviso de cadastro repetido passa a apontar para ele.
 - Login social (Google/GitHub).
 - Importar para o Terraform os recursos da fase 1 (bucket de mídia, regras de cache e WAF): continuam como estão, documentados em `docs/infra/fase-1.md`.
 
@@ -154,7 +154,7 @@ Navegador ──► zerocast.dev (Vercel, Next ISR) ──(servidor, a cada ~300
 Toda rota de escrita administrativa rejeita `demo_admin` **na API** (testado), como exige a spec geral §3.5.1.
 
 ### 7.2 Telas no Next
-- **Cadastro:** e-mail, senha (mínimo 10 caracteres **[decisão do Claude]**), aceite da política de privacidade. Ao enviar: "Enviamos um link de confirmação para seu e-mail".
+- **Cadastro:** e-mail, senha (mínimo 10 caracteres **[decisão do Claude]**), aceite da política de privacidade. Ao enviar: "Enviamos uma mensagem para {e-mail}…", igual exista a conta ou não. Conta nova recebe o link de confirmação; e-mail que **já tem conta** recebe um aviso de tentativa de cadastro (no máximo 1 por hora por e-mail, sem 429 para não revelar a conta), dizendo que a senha digitada não foi salva e como entrar. A conta continua com a senha do primeiro cadastro (acrescentado em 2026-12-13).
 - **Privacidade (`/privacidade`) [decisão do Claude]:** texto curto em pt-BR escrito pelo construtor e revisado pelo Igor: projeto de portfólio sem fins comerciais, quais dados guarda (e-mail, hash da senha, progresso, lista), para quê, que não compartilha com terceiros além dos operadores de infraestrutura (AWS, Neon, Resend, Vercel, Cloudflare), e como excluir a conta (LGPD).
 - **Confirmação:** `/confirmar?token=...` → confirma e entra, ou mostra "link expirado ou inválido" com botão para reenviar.
 - **Entrar / Sair.**

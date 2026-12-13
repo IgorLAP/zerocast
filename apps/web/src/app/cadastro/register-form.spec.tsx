@@ -41,7 +41,7 @@ describe('RegisterForm', () => {
     fireEvent.submit(submitButton().closest('form') as HTMLFormElement);
     expect(
       await screen.findByText(
-        'Enviamos um link de confirmação para ana@example.com. Ele vale por 24 horas.',
+        'Enviamos uma mensagem para ana@example.com. Se a conta for nova, ela traz o link de confirmação, que vale por 24 horas. Se o e-mail já tinha conta, ela explica como entrar.',
       ),
     ).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('status'));
@@ -62,7 +62,7 @@ describe('RegisterForm', () => {
     await waitFor(() => expect(button.disabled).toBe(true));
     expect(button.getAttribute('aria-busy')).toBe('true');
     resolve({});
-    await screen.findByText(/Enviamos um link/);
+    await screen.findByText(/Enviamos uma mensagem/);
   });
 
   it('rate_limited mostra a mensagem da API em role=alert', async () => {
