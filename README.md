@@ -49,7 +49,7 @@ A API (`apps/api`, NestJS) roda em AWS Lambda e responde em `https://api.zerocas
 
 - **Catálogo:** o site busca `GET /films` no servidor com ISR (`revalidate = 300`), então continua no ar mesmo com a API fora ([ADR 0007](docs/adr/0007-isr-protege-o-site-da-queda-da-api.md)).
 - **Cadastro e login:** e-mail e senha (mínimo de 10 caracteres, argon2id), e-mail de confirmação pelo Resend ([ADR 0011](docs/adr/0011-resend-para-e-mail-transacional.md)) e sessão no banco com cookie `HttpOnly` do domínio `.zerocast.dev`, com CSRF por `Origin` e rate limit ([ADR 0009](docs/adr/0009-sessao-no-banco-em-cookie-do-dominio-pai.md)). Quem não confirmou o e-mail pode usar lista e progresso.
-- **Continuar assistindo e minha lista:** o player salva a posição a cada 15 s, ao pausar e ao sair da página; a partir de 95% o filme conta como assistido.
+- **Continuar assistindo e minha lista:** o player salva a posição a cada 15 s, ao pausar e ao sair da página. A retomada é oferecida a partir de 10 s assistidos (ou 5% da duração, em vídeo com menos de 200 s), e a partir de 95% o filme conta como assistido.
 - **Papéis:** `user`, `demo_admin` e `admin`. A escrita do catálogo é só do `admin`; o `demo_admin` recebe 403 na API.
 - **Privacidade e exclusão:** `/privacidade` descreve os dados guardados; "Minha conta" permite excluir a conta e tudo ligado a ela.
 - **Infraestrutura como código:** Lambda, CloudFront, ACM, papel de deploy e DNS ficam em `infra/terraform/`, com estado em bucket R2 privado ([ADR 0008](docs/adr/0008-terraform-com-estado-no-r2.md)). O deploy do código da API é feito pelo GitHub Actions com OIDC, sem chave fixa. O passo a passo dos painéis está em [docs/infra/fase-2.md](docs/infra/fase-2.md).

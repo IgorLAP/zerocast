@@ -12,15 +12,15 @@ Resumo do estado:
 
 | Passo | Quem | Estado |
 |---|---|---|
-| 1. Neon (Postgres) | Igor | pendente |
-| 2. Resend (e-mail) | Igor | pendente |
-| 3. Cloudflare (bucket do estado, tokens) | Igor | pendente |
-| 4. AWS (perfil local, parâmetros SSM) | Igor | pendente |
-| 5. Build, `terraform init/plan/apply` e conferência no console | Igor | pendente |
-| 6. Plano CloudFront Free | Igor | pendente |
-| 7. Primeiro deploy (migrações e seed locais) e verificação (`curl`) | Igor | pendente |
-| 8. GitHub (environment `production`) | Igor | pendente |
-| 9. Vercel (`NEXT_PUBLIC_API_BASE_URL`) | Igor | pendente |
+| 1. Neon (Postgres) | Igor | feito (2026-12-12) |
+| 2. Resend (e-mail) | Igor | feito (domínio verificado só em 2026-12-13) |
+| 3. Cloudflare (bucket do estado, tokens) | Igor | feito (2026-12-12) |
+| 4. AWS (perfil local, parâmetros SSM) | Igor | feito (2026-12-12) |
+| 5. Build, `terraform init/plan/apply` e conferência no console | Igor | feito (2026-12-12) |
+| 6. Plano CloudFront Free | Igor | feito (2026-12-12) |
+| 7. Primeiro deploy (migrações e seed locais) e verificação (`curl`) | Igor | feito (2026-12-12) |
+| 8. GitHub (environment `production`) | Igor | feito (2026-12-12) |
+| 9. Vercel (`NEXT_PUBLIC_API_BASE_URL`) | Igor | feito (2026-12-12) |
 | 10. Conferência de custo | Igor | pendente |
 
 ### Estado final esperado
@@ -92,7 +92,7 @@ resend_dns_records = [
 
    O `name` pode ser relativo (como no painel) ou completo; `@` vale para a raiz. TTL *Auto* e *DNS Only* já são o padrão no Terraform (`ttl = 1`, `proxied = false`). Se o Cloudflare já tiver um `_dmarc` em `zerocast.dev`, deixe essa linha de fora. Se o painel pedir um `MX`, inclua `priority`. Esses valores são públicos (ficam no DNS), então podem ficar no `terraform.tfvars`, que mesmo assim é ignorado pelo git. Saia da tela sem clicar em "I've already added the records"; a verificação é no item 5.
 4. Em **API Keys → Create API Key**: nome `zerocast-api`, permissão **Sending access**, domínio **zerocast.dev**. Copie a chave (aparece uma vez) para o gerenciador de senhas; ela vai para `/zerocast/api/RESEND_API_KEY` no passo 4.
-5. Depois do `apply` (passo 5), volte em **Domains** e clique em **Verify**; o estado deve ficar **Verified**.
+5. Depois do `apply` (passo 5), volte em **Domains** e clique em **Verify**; o estado deve ficar **Verified**. **Não pule este item:** sem ele, o cadastro funciona mas nenhum e-mail sai — o Resend responde 403 e o log da Lambda mostra `Falha ao enviar o e-mail de confirmação: Resend respondeu 403: validation_error: The zerocast.dev domain is not verified...` (aconteceu na verificação de 2026-12-13; o painel do Resend, em **Logs**, mostra o mesmo motivo). Depois de verificar, quem já se cadastrou usa o reenvio da confirmação.
 
 ### Passo 3. Cloudflare (bucket do estado e tokens)
 
