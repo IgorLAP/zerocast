@@ -1,13 +1,20 @@
 import type { WatchProgress } from '@zerocast/contracts';
 
+/** Abaixo disso conta como play sem querer: não oferece retomada. */
+const MIN_SECONDS = 10;
+/** Em vídeo curto, o mínimo cai para esta fração da duração (vale abaixo de 200 s). */
 const MIN_RATIO = 0.05;
+/** A partir daqui conta como assistido (créditos finais). */
 const MAX_RATIO = 0.95;
 
-/** Em andamento: entre 5% (inclusive) e 95% (exclusive) da duração. */
+/**
+ * Em andamento: da posição mínima (10 s, ou 5% da duração se for menor) até antes de 95%.
+ * Mínimo fixo em vez de só proporcional: 5% de um filme de 2 h seriam 6 min sem retomada.
+ */
 export function isInProgress({ positionSeconds, durationSeconds }: WatchProgress): boolean {
   if (!(durationSeconds > 0)) return false;
-  const ratio = positionSeconds / durationSeconds;
-  return ratio >= MIN_RATIO && ratio < MAX_RATIO;
+  const minPosition = Math.min(MIN_SECONDS, durationSeconds * MIN_RATIO);
+  return positionSeconds >= minPosition && positionSeconds < durationSeconds * MAX_RATIO;
 }
 
 /** `754` → `"12:34"`; `3725` → `"1:02:05"`. */
