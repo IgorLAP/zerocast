@@ -160,14 +160,14 @@ Toda rota de escrita administrativa rejeita `demo_admin` **na API** (testado), c
 - **Entrar / Sair.**
 - **Minha conta:** e-mail, status de confirmação, botão de reenviar confirmação (com limite), aviso "A demonstração do pipeline de conversão chega em breve", e **"Excluir minha conta"** (com confirmação por senha), que apaga a conta e tudo ligado a ela.
 - **Cabeçalho:** "Entrar" para visitante; e-mail/"Minha conta" e "Sair" para logado.
-- **Catálogo (home):** para logado, faixa **"Continuar assistindo"** (filmes com progresso entre ~5% e ~95%) e **"Minha lista"**, carregadas no cliente (o resto da página continua ISR). Se a API falhar, as faixas simplesmente não aparecem; o catálogo segue.
+- **Catálogo (home):** para logado, faixa **"Continuar assistindo"** (filmes com progresso a partir de 10 s — ou 5% da duração, se for menor — e abaixo de 95%) e **"Minha lista"**, carregadas no cliente (o resto da página continua ISR). Se a API falhar, as faixas simplesmente não aparecem; o catálogo segue.
 - **Página do filme:** botão "Adicionar à minha lista"/"Remover"; o player retoma da posição salva (com aviso "Continuando de 12:34" e opção "Começar do início").
 
 Quem não confirmou o e-mail pode entrar e usar lista/progresso **[decisão do Claude]**; a confirmação passa a ser exigida para a demonstração do pipeline (fase 3). Isso mantém o fluxo leve para o recrutador sem perder a confirmação obrigatória onde ela protege algo.
 
 ### 7.3 Progresso
 - O player envia a posição a cada ~15 s de reprodução, ao pausar e ao sair da página (`fetch` com `keepalive` ou `sendBeacon`). Sem login, nada é enviado.
-- Guarda-se a posição em segundos e a duração; ≥ 95% conta como assistido (sai de "Continuar assistindo").
+- Guarda-se a posição em segundos e a duração; ≥ 95% conta como assistido (sai de "Continuar assistindo"). Abaixo de 10 s (ou 5% da duração em vídeo com menos de 200 s) conta como play sem querer e não oferece retomada; o limite era só 5%, trocado em 2026-12-13 porque em filme curto parecia defeito e em filme longo exigiria minutos assistidos.
 
 ---
 
