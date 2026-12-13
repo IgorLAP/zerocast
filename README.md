@@ -55,6 +55,26 @@ A API (`apps/api`, NestJS) roda em AWS Lambda e responde em `https://api.zerocas
 - **Infraestrutura como código:** Lambda, CloudFront, ACM, papel de deploy e DNS ficam em `infra/terraform/`, com estado em bucket R2 privado ([ADR 0008](docs/adr/0008-terraform-com-estado-no-r2.md)). O deploy do código da API é feito pelo GitHub Actions com OIDC, sem chave fixa. O passo a passo dos painéis está em [docs/infra/fase-2.md](docs/infra/fase-2.md).
 - **Rumo do produto:** não há upload aberto; o pipeline de conversão será mostrado por uma demonstração para o usuário logado ([ADR 0012](docs/adr/0012-demonstracao-do-pipeline-no-lugar-do-upload-aberto.md)).
 
+## Custo zero
+
+Tudo roda em cotas gratuitas **permanentes**, sem trial que expira. A única despesa é o registro anual do domínio. Na escolha entre serviços, ganha o que **bloqueia** ao atingir o limite em vez de cobrar o excedente. Onde o excedente seria cobrado, há uma contenção no próprio desenho.
+
+| Serviço | Uso | Plano e cota | No limite |
+|---|---|---|---|
+| Cloudflare R2 | Mídia HLS e estado do Terraform | 10 GB-mês, 1 milhão de operações classe A e 10 milhões de classe B por mês; saída gratuita | Cobraria. Contido pelo cache do Cloudflare na frente (segmentos com cache longo) e pelo WAF que bloqueia hotlink |
+| Cloudflare (DNS, cache, WAF) | Domínio, `media.` e regras de proteção | Plano Free | Sem cobrança |
+| Vercel | Site Next.js | Hobby (uso não comercial) | Sem cobrança: o plano não tem faturamento |
+| AWS Lambda | API NestJS | *Always free*: 1 milhão de requisições e 400 mil GB-s por mês | Cobraria. Contido pela concorrência reservada de 5 e pelo teto de requisições do CloudFront Free |
+| AWS CloudFront | Frente da API em `api.` | Plano Free: US$ 0/mês, 1 milhão de requisições e 100 GB por mês | Sem cobrança de excedente |
+| AWS SSM, ACM, CloudWatch Logs | Segredos, certificado e logs (retenção de 14 dias) | Parâmetros Standard e certificado público sem custo; logs dentro da cota gratuita | Logs contidos pela retenção curta |
+| Neon | PostgreSQL | Free, sem cartão | Para ao atingir a cota; suspende o banco ocioso |
+| Resend | E-mail de confirmação | Free: 100 e-mails por dia, 3.000 por mês | Bloqueia o envio |
+| GitHub Actions | CI e deploy | Gratuito em repositório público | Sem cobrança |
+
+Ficaram de fora, de propósito: S3, API Gateway, Secrets Manager, NAT e Amazon SES, que não têm cota gratuita permanente para este uso. O orçamento *Zero spend* da AWS avisa por e-mail no primeiro centavo, e a conferência periódica de cada painel está no [guia da fase 2](docs/infra/fase-2.md) (passo 10).
+
+Vem depois: uma trava automática que bloqueia o que estiver perto do limite antes de virar cobrança (a versão mínima entra na fase 3, junto com o pipeline) e, na fase 5, um **painel público de uso** com o consumo real de cada serviço contra a cota ([spec, seção 5](docs/superpowers/specs/2026-12-07-zerocast-design.md)).
+
 ## Como rodar localmente
 
 Requisitos: Node 24 (`.nvmrc`), pnpm, Docker (Postgres local) e, para converter vídeos, FFmpeg (`ffmpeg` e `ffprobe` no PATH).
