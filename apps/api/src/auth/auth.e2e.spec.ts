@@ -33,17 +33,22 @@ describe('auth', () => {
     await app.close();
   });
 
-  const emails = (): { to: string; confirmUrl: string }[] => {
+  type OutboxLine = { to: string; kind: string; confirmUrl: string; loginUrl: string };
+  const outboxLines = (): OutboxLine[] => {
     try {
       return readFileSync(outbox, 'utf8')
         .trim()
         .split('\n')
         .filter(Boolean)
-        .map((line) => JSON.parse(line) as { to: string; confirmUrl: string });
+        .map((line) => JSON.parse(line) as OutboxLine);
     } catch {
       return [];
     }
   };
+  /** E-mails de confirmação. */
+  const emails = () => outboxLines().filter((m) => m.kind === 'confirmation');
+  /** Avisos de cadastro com e-mail que já tem conta. */
+  const notices = () => outboxLines().filter((m) => m.kind === 'account_exists');
   const tokenOf = (url: string) => new URL(url).searchParams.get('token')!;
 
   const post = (path: string, body: unknown, cookie?: string) => {
@@ -80,13 +85,40 @@ describe('auth', () => {
       expect(user!.emailConfirmedAt).toBeNull();
     });
 
-    it('e-mail repetido → 202 idêntico e nenhum novo e-mail', async () => {
+    it('e-mail repetido → 202 idêntico, sem nova confirmação e sem trocar a senha', async () => {
       const first = await register();
-      const again = await register('FOO@example.com');
+      const [before] = await db.select().from(users);
+      const again = await register('FOO@example.com', { password: 'outra-senha-qualquer' });
       expect(again.status).toBe(first.status);
       expect(again.body).toEqual(first.body);
       expect(emails()).toHaveLength(1);
-      expect(await db.select().from(users)).toHaveLength(1);
+      const all = await db.select().from(users);
+      expect(all).toHaveLength(1);
+      expect(all[0]!.passwordHash).toBe(before!.passwordHash);
+    });
+
+    it('e-mail repetido → aviso ao dono do endereço com o link de entrada, 1 por hora', async () => {
+      await register();
+      expect(notices()).toHaveLength(0);
+      await register();
+      expect(notices()).toEqual([
+        expect.objectContaining({ to: 'foo@example.com', loginUrl: `${ORIGIN}/entrar` }),
+      ]);
+      await register();
+      expect(notices()).toHaveLength(1);
+    });
+
+    it('falha no envio do aviso não muda a resposta', async () => {
+      await register();
+      const mailer = app.get<Mailer>(MAILER, { strict: false });
+      vi.spyOn(mailer, 'sendAccountExists').mockRejectedValueOnce(
+        new Error('Resend respondeu 500'),
+      );
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const res = await register();
+      expect(res.status).toBe(202);
+      expect(res.body).toEqual({});
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('Resend respondeu 500'));
     });
 
     it('validação: sem acceptedPrivacy, false, senha curta/longa, e-mail inválido → 400', async () => {

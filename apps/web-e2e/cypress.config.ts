@@ -6,7 +6,8 @@ const OUTBOX = resolve(__dirname, 'tmp/outbox.jsonl');
 
 interface OutboxLine {
   to: string;
-  confirmUrl: string;
+  kind: 'confirmation' | 'account_exists';
+  confirmUrl?: string;
 }
 
 /** Último e-mail de confirmação enviado a `to` (lido da caixa de saída do mailer `file`). */
@@ -15,7 +16,7 @@ function lastEmail(to: string): { confirmUrl: string } | null {
   const lines = readFileSync(OUTBOX, 'utf8').split('\n').filter(Boolean);
   for (const line of lines.reverse()) {
     const mail = JSON.parse(line) as OutboxLine;
-    if (mail.to === to) return { confirmUrl: mail.confirmUrl };
+    if (mail.to === to && mail.kind === 'confirmation') return { confirmUrl: mail.confirmUrl! };
   }
   return null;
 }

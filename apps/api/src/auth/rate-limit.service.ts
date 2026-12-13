@@ -17,6 +17,19 @@ export class RateLimitService {
    * vencidas são apagadas a cada chamada (tabela minúscula: o DELETE é barato).
    */
   async hit(rawKey: string, limit: number, windowSeconds: number): Promise<void> {
+    if (!(await this.tryHit(rawKey, limit, windowSeconds))) {
+      throw new HttpException(
+        { code: 'rate_limited', message: 'Muitas tentativas. Aguarde alguns minutos.' },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  /**
+   * Como `hit`, mas devolve `false` acima do limite em vez de lançar. Para limites que não
+   * podem aparecer na resposta (ex.: o aviso de cadastro repetido, que revelaria a conta).
+   */
+  async tryHit(rawKey: string, limit: number, windowSeconds: number): Promise<boolean> {
     const key = hashToken(rawKey);
     const now = Date.now();
     const windowMs = windowSeconds * 1000;
@@ -32,11 +45,6 @@ export class RateLimitService {
         set: { count: sql`${rateLimits.count} + 1` },
       })
       .returning({ count: rateLimits.count });
-    if (row!.count > limit) {
-      throw new HttpException(
-        { code: 'rate_limited', message: 'Muitas tentativas. Aguarde alguns minutos.' },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    return row!.count <= limit;
   }
 }

@@ -1,3 +1,4 @@
+import { accountExistsEmail } from './account-exists-email.js';
 import { confirmationEmail } from './confirmation-email.js';
 import type { Mailer } from './mailer.js';
 
@@ -14,8 +15,18 @@ export class ResendMailer implements Mailer {
     private readonly from: string,
   ) {}
 
-  async sendConfirmation(to: string, confirmUrl: string): Promise<void> {
-    const { subject, html, text } = confirmationEmail(confirmUrl);
+  sendConfirmation(to: string, confirmUrl: string): Promise<void> {
+    return this.send(to, confirmationEmail(confirmUrl));
+  }
+
+  sendAccountExists(to: string, loginUrl: string): Promise<void> {
+    return this.send(to, accountExistsEmail(loginUrl));
+  }
+
+  private async send(
+    to: string,
+    { subject, html, text }: { subject: string; html: string; text: string },
+  ): Promise<void> {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
