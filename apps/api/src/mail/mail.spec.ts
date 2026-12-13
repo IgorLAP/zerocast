@@ -48,6 +48,25 @@ describe('ResendMailer', () => {
     await expect(new ResendMailer('k', 'f').sendConfirmation('a@b.co', 'u')).rejects.toThrow('500');
   });
 
+  it('erro com JSON → a mensagem do Resend entra no erro', async () => {
+    const body = JSON.stringify({
+      statusCode: 403,
+      name: 'validation_error',
+      message: 'The zerocast.dev domain is not verified.',
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 403 })));
+    await expect(new ResendMailer('k', 'f').sendConfirmation('a@b.co', 'u')).rejects.toThrow(
+      'Resend respondeu 403: validation_error: The zerocast.dev domain is not verified.',
+    );
+  });
+
+  it('erro sem JSON → corpo em texto, cortado em 300 caracteres', async () => {
+    const body = 'x'.repeat(1000);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 502 })));
+    const error = await new ResendMailer('k', 'f').sendConfirmation('a@b.co', 'u').catch((e) => e);
+    expect((error as Error).message).toBe(`Resend respondeu 502: ${'x'.repeat(300)}`);
+  });
+
   it('envia com sinal de timeout de 4 s', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
