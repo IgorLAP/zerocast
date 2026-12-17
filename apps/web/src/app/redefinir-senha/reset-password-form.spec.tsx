@@ -66,7 +66,9 @@ describe('ResetPasswordForm', () => {
     mock.apiFetch.mockRejectedValue({ status: 400, code: 'invalid_token', message: 'x' });
     render(<ResetPasswordForm />);
     submit();
-    expect((await screen.findByRole('alert')).textContent).toBe(INVALID);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(INVALID);
+    expect(document.activeElement).toBe(alert);
     expect(screen.getByRole('link').getAttribute('href')).toBe('/esqueci-senha');
     expect(screen.queryByLabelText('Nova senha')).toBeNull();
     expect(mock.replace).not.toHaveBeenCalled();

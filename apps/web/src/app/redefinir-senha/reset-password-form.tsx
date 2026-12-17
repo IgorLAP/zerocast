@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiFetch } from '../../lib/api/client';
 import { errorMessage, hasCode } from '../../lib/error-message';
 import { announceSessionChange } from '../../lib/session-hint';
@@ -14,6 +14,11 @@ export function ResetPasswordForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
+  const invalidRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (invalid) invalidRef.current?.focus();
+  }, [invalid]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -33,7 +38,7 @@ export function ResetPasswordForm() {
   if (!token || invalid) {
     return (
       <div>
-        <p role="alert" className="form-error">
+        <p role="alert" tabIndex={-1} ref={invalidRef} className="form-error">
           Este link de redefinição é inválido ou expirou.
         </p>
         <p>

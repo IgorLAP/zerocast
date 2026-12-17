@@ -119,6 +119,7 @@ describe('Redefinição de senha', () => {
       expect(mail, 'e-mail de redefinição').to.not.equal(null);
       cy.visit(mail!.resetUrl);
     });
+    cy.get('#reset-password').should('be.visible');
     cy.injectAxe();
     cy.checkA11y();
     cy.get('#reset-password').type(NEW_PASSWORD);
