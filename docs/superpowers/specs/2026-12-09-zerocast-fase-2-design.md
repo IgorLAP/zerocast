@@ -184,6 +184,8 @@ Tipos compartilhados em `packages/contracts`. Prefixo sem versão (`/films`, nã
 | `POST /auth/confirm` | público | Confirma com token de uso único, validade 24 h. |
 | `POST /auth/resend-confirmation` | logado, rate limit | Reenvia confirmação. |
 | `POST /auth/login`, `POST /auth/logout` | público / logado | Cria e encerra sessão. |
+| `POST /auth/forgot-password` | público, rate limit | Envia o link de redefinição (uso único, 1 h). Resposta sempre 202, igual exista o e-mail ou não. (acrescentado em 2026-12-17) |
+| `POST /auth/reset-password` | público, rate limit | Troca a senha com o token, encerra todas as sessões e abre uma nova. (acrescentado em 2026-12-17) |
 | `GET /me` | logado | Conta atual (e-mail, papel, confirmado). |
 | `DELETE /me` | logado, exige senha | Exclui a conta; sessões, tokens, progresso e lista em cascata. O admin não pode se excluir. |
 | `GET /me/progress`, `PUT /me/progress/:slug` | logado | Progresso. |

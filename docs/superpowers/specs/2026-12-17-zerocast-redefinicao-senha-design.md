@@ -70,6 +70,12 @@ Conforme o padrão local do projeto (controller + DTO `class-validator` → `Aut
 - E2E da API no `auth.e2e.spec.ts`: resposta idêntica com e sem conta; token de uso único; token expirado; sessões antigas encerradas; login com a senha nova e não com a antiga; limite por e-mail silencioso.
 - Componentes Next das duas telas e do link em `/entrar`.
 
+## Riscos residuais aceitos
+
+- Dois links de redefinição válidos ao mesmo tempo (pedidos em janelas de limite diferentes) usados em paralelo: os dois passam e vale a última senha. Quem consegue isso já controla a caixa de e-mail.
+- Login com a senha antiga concorrendo com a redefinição (janela de ~100 ms): a sessão criada pelo login pode sobreviver. Fechar exigiria criar a sessão condicionada ao hash verificado no `login`.
+- O piso de tempo não cobre um envio pelo Resend mais lento que o piso (só o ramo com conta envia e-mail): nesse caso o tempo revela que a conta existe, no máximo um envio por e-mail por hora e 5 pedidos por IP por hora, e o dono recebe o e-mail. Não enviar depois da resposta porque a Lambda congela o trabalho pendente.
+
 ## Fica com o construtor
 
 Nomes de componentes e arquivos, textos exatos das telas (pt-BR, tom das telas atuais) e a organização dos testes.
