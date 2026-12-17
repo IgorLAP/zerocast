@@ -91,6 +91,51 @@ describe('Conta, progresso e minha lista', () => {
   });
 });
 
+describe('Redefinição de senha', () => {
+  const email = `e2e+reset${Date.now()}@example.com`;
+  const NEW_PASSWORD = 'outra-senha-e2e-67890';
+
+  it('redefine a senha pelo link do e-mail', () => {
+    // Cadastro (sem confirmar o e-mail)
+    cy.visit('/cadastro');
+    cy.get('#register-email').type(email);
+    cy.get('#register-password').type(PASSWORD);
+    cy.get('#register-privacy').check();
+    cy.contains('button', 'Criar conta').click();
+    cy.contains('[role=status]', `Enviamos uma mensagem para ${email}`);
+
+    // Esqueci minha senha
+    cy.visit('/entrar');
+    cy.contains('a', 'Esqueci minha senha').click();
+    cy.location('pathname').should('eq', '/esqueci-senha');
+    cy.injectAxe();
+    cy.checkA11y();
+    cy.get('#forgot-email').type(email);
+    cy.contains('button', 'Enviar link').click();
+    cy.contains('[role=status]', `Se houver uma conta com ${email}`).should('be.visible');
+
+    // Link do e-mail e nova senha
+    cy.task<{ resetUrl: string } | null>('lastResetEmail', email).then((mail) => {
+      expect(mail, 'e-mail de redefinição').to.not.equal(null);
+      cy.visit(mail!.resetUrl);
+    });
+    cy.injectAxe();
+    cy.checkA11y();
+    cy.get('#reset-password').type(NEW_PASSWORD);
+    cy.contains('button', 'Redefinir senha').click();
+    cy.contains('.account-menu', email).should('be.visible');
+
+    // Sair e entrar com a senha nova
+    cy.contains('button', 'Sair').click();
+    cy.contains('a', 'Entrar').should('be.visible');
+    cy.visit('/entrar');
+    cy.get('#login-email').type(email);
+    cy.get('#login-password').type(NEW_PASSWORD);
+    cy.contains('button', 'Entrar').click();
+    cy.contains('.account-menu', email).should('be.visible');
+  });
+});
+
 describe('Acessibilidade das páginas públicas de conta', () => {
   for (const path of ['/cadastro', '/entrar', '/privacidade']) {
     it(`${path} não tem violações`, () => {

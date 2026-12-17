@@ -6,8 +6,9 @@ const OUTBOX = resolve(__dirname, 'tmp/outbox.jsonl');
 
 interface OutboxLine {
   to: string;
-  kind: 'confirmation' | 'account_exists';
+  kind: 'confirmation' | 'account_exists' | 'password_reset';
   confirmUrl?: string;
+  resetUrl?: string;
 }
 
 /** Último e-mail de confirmação enviado a `to` (lido da caixa de saída do mailer `file`). */
@@ -21,6 +22,17 @@ function lastEmail(to: string): { confirmUrl: string } | null {
   return null;
 }
 
+/** Último e-mail de redefinição de senha enviado a `to`. */
+function lastResetEmail(to: string): { resetUrl: string } | null {
+  if (!existsSync(OUTBOX)) return null;
+  const lines = readFileSync(OUTBOX, 'utf8').split('\n').filter(Boolean);
+  for (const line of lines.reverse()) {
+    const mail = JSON.parse(line) as OutboxLine;
+    if (mail.to === to && mail.kind === 'password_reset') return { resetUrl: mail.resetUrl! };
+  }
+  return null;
+}
+
 export default defineConfig({
   e2e: {
     baseUrl: 'http://localhost:3100',
@@ -29,7 +41,7 @@ export default defineConfig({
     video: false,
     screenshotOnRunFailure: true,
     setupNodeEvents(on) {
-      on('task', { lastEmail });
+      on('task', { lastEmail, lastResetEmail });
     },
   },
 });
