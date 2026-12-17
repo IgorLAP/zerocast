@@ -65,6 +65,9 @@ export function LoginForm() {
         Entrar
       </button>
       <p className="muted">
+        <Link href="/esqueci-senha">Esqueci minha senha</Link>
+      </p>
+      <p className="muted">
         Ainda não tem conta? <Link href="/cadastro">Criar conta</Link>
       </p>
     </form>

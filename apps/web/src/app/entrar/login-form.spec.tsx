@@ -71,4 +71,11 @@ describe('LoginForm', () => {
     const button: HTMLButtonElement = screen.getByRole('button', { name: 'Entrar' });
     expect(button.disabled).toBe(false);
   });
+
+  it('tem link para esqueci minha senha', () => {
+    render(<LoginForm />);
+    expect(screen.getByRole('link', { name: 'Esqueci minha senha' }).getAttribute('href')).toBe(
+      '/esqueci-senha',
+    );
+  });
 });
