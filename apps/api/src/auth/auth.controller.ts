@@ -6,8 +6,10 @@ import { ENV, type Env } from '../config/env.js';
 import { AuthService } from './auth.service.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { ConfirmEmailDto } from './dto/confirm-email.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { SESSION_COOKIE, clearSessionCookies, setSessionCookies } from './session-cookie.js';
 import { SessionGuard } from './session.guard.js';
 import type { SessionUser } from './sessions.service.js';
@@ -33,6 +35,28 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<Me> {
     const { me, session } = await this.auth.confirm(body.token);
+    setSessionCookies(res, session.token, session.expiresAt, this.env);
+    return me;
+  }
+
+  @Post('forgot-password')
+  @HttpCode(202)
+  async forgotPassword(
+    @Body() body: ForgotPasswordDto,
+    @Req() req: Request,
+  ): Promise<Record<string, never>> {
+    await this.auth.forgotPassword(body.email, clientIp(req));
+    return {};
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  async resetPassword(
+    @Body() body: ResetPasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Me> {
+    const { me, session } = await this.auth.resetPassword(body.token, body.password, clientIp(req));
     setSessionCookies(res, session.token, session.expiresAt, this.env);
     return me;
   }

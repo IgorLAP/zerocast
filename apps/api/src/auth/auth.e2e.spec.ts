@@ -13,6 +13,7 @@ import { Logger } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { testEnv } from '../testing/test-env.js';
+import { generateToken } from './tokens.js';
 
 const ORIGIN = 'http://localhost:3000';
 const PASSWORD = 'senha-segura-123';
@@ -39,6 +40,7 @@ describe('auth', () => {
     confirmUrl: string;
     loginUrl: string;
     forgotPasswordUrl: string;
+    resetUrl: string;
   };
   const outboxLines = (): OutboxLine[] => {
     try {
@@ -55,6 +57,8 @@ describe('auth', () => {
   const emails = () => outboxLines().filter((m) => m.kind === 'confirmation');
   /** Avisos de cadastro com e-mail que já tem conta. */
   const notices = () => outboxLines().filter((m) => m.kind === 'account_exists');
+  /** E-mails de redefinição de senha. */
+  const resets = () => outboxLines().filter((m) => m.kind === 'password_reset');
   const tokenOf = (url: string) => new URL(url).searchParams.get('token')!;
 
   const post = (path: string, body: unknown, cookie?: string) => {
@@ -64,6 +68,9 @@ describe('auth', () => {
   };
   const register = (email = 'foo@example.com', extra: object = {}) =>
     post('/auth/register', { email, password: PASSWORD, acceptedPrivacy: true, ...extra });
+  const forgot = (email = 'foo@example.com') => post('/auth/forgot-password', { email });
+  const reset = (token: string, password = 'senha-nova-456') =>
+    post('/auth/reset-password', { token, password });
   const sessionCookie = (res: request.Response) =>
     (res.headers['set-cookie'] as unknown as string[])
       .map((c) => c.split(';')[0]!)
@@ -295,6 +302,187 @@ describe('auth', () => {
         expect((await post('/auth/resend-confirmation', {}, cookie)).status).toBe(202);
       }
       expect((await post('/auth/resend-confirmation', {}, cookie)).status).toBe(429);
+    });
+  });
+
+  describe('POST /auth/forgot-password', () => {
+    it('conta existente: 202 {} e 1 e-mail com o link de redefinição', async () => {
+      await confirmed();
+      const res = await forgot();
+      expect(res.status).toBe(202);
+      expect(res.body).toEqual({});
+      const sent = resets();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.to).toBe('foo@example.com');
+      expect(sent[0]!.resetUrl.startsWith(`${ORIGIN}/redefinir-senha?token=`)).toBe(true);
+    });
+
+    it('e-mail sem conta: 202 {} e nada é enviado', async () => {
+      const res = await forgot('nao@existe.co');
+      expect(res.status).toBe(202);
+      expect(res.body).toEqual({});
+      expect(resets()).toHaveLength(0);
+    });
+
+    it('normaliza o e-mail', async () => {
+      await confirmed();
+      expect((await forgot(' FOO@Example.com ')).status).toBe(202);
+      expect(resets()).toHaveLength(1);
+    });
+
+    it('segundo pedido em 1 h: 202 sem segundo e-mail', async () => {
+      await confirmed();
+      await forgot();
+      const res = await forgot();
+      expect(res.status).toBe(202);
+      expect(resets()).toHaveLength(1);
+    });
+
+    it('6º pedido do mesmo IP em 1 h → 429', async () => {
+      for (let i = 0; i < 5; i++) expect((await forgot(`u${i}@x.co`)).status).toBe(202);
+      const res = await forgot('u6@x.co');
+      expect(res.status).toBe(429);
+      expect(res.body).toMatchObject({ code: 'rate_limited' });
+    });
+
+    it('falha do envio: 202 e registra a mensagem', async () => {
+      await confirmed();
+      const mailer = app.get<Mailer>(MAILER, { strict: false });
+      vi.spyOn(mailer, 'sendPasswordReset').mockRejectedValue(new Error('smtp fora'));
+      const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const res = await forgot();
+      expect(res.status).toBe(202);
+      expect(res.body).toEqual({});
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('smtp fora'));
+    });
+
+    it('toda resposta espera o piso, com e sem conta', async () => {
+      await confirmed();
+      const floor = 300;
+      app.get(AuthService, { strict: false }).registerMinResponseMs = floor;
+      for (const email of ['foo@example.com', 'nao@existe.co']) {
+        const started = Date.now();
+        expect((await forgot(email)).status).toBe(202);
+        expect(Date.now() - started).toBeGreaterThanOrEqual(floor - 10);
+      }
+    });
+
+    it('grava o token reset_password válido por ~1 h', async () => {
+      await confirmed();
+      await forgot();
+      const rows = await db.select().from(emailTokens);
+      const row = rows.find((r) => r.purpose === 'reset_password')!;
+      expect(row).toBeDefined();
+      const delta = row.expiresAt.getTime() - Date.now();
+      expect(delta).toBeGreaterThan(3600_000 - 60_000);
+      expect(delta).toBeLessThanOrEqual(3600_000);
+    });
+
+    it('e-mail inválido → 400', async () => {
+      expect((await post('/auth/forgot-password', { email: 'não-é-email' })).status).toBe(400);
+    });
+  });
+
+  describe('POST /auth/reset-password', () => {
+    const requestReset = async (email = 'foo@example.com') => {
+      await forgot(email);
+      return tokenOf(resets().at(-1)!.resetUrl);
+    };
+
+    it('token válido → 200 Me com sessão; senha nova entra e a antiga não', async () => {
+      await confirmed();
+      const token = await requestReset();
+      const res = await reset(token);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ email: 'foo@example.com', emailConfirmed: true });
+      expect((res.headers['set-cookie'] as unknown as string[]).join('\n')).toMatch(
+        /zc_session=[^;]+;.*HttpOnly/,
+      );
+      const novo = await post('/auth/login', {
+        email: 'foo@example.com',
+        password: 'senha-nova-456',
+      });
+      expect(novo.status).toBe(200);
+      const velho = await post('/auth/login', { email: 'foo@example.com', password: PASSWORD });
+      expect(velho.status).toBe(401);
+    });
+
+    it('a sessão anterior deixa de valer', async () => {
+      const first = await confirmed();
+      const old = sessionCookie(first);
+      const token = await requestReset();
+      await reset(token);
+      const me = await request(app.getHttpServer()).get('/me').set('Cookie', old);
+      expect(me.status).toBe(401);
+    });
+
+    it('segundo uso → 400 invalid_token', async () => {
+      await confirmed();
+      const token = await requestReset();
+      expect((await reset(token)).status).toBe(200);
+      const res = await reset(token);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        code: 'invalid_token',
+        message: 'Este link de redefinição é inválido ou expirou.',
+      });
+    });
+
+    it('dois resets simultâneos: um passa e o outro falha', async () => {
+      await confirmed();
+      const token = await requestReset();
+      const results = await Promise.all([reset(token), reset(token)]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    });
+
+    it('token expirado → 400', async () => {
+      await confirmed();
+      const token = await requestReset();
+      await db.update(emailTokens).set({ expiresAt: new Date(Date.now() - 1000) });
+      expect((await reset(token)).status).toBe(400);
+    });
+
+    it('token de confirmação não serve → 400', async () => {
+      await register();
+      const token = tokenOf(emails()[0]!.confirmUrl);
+      expect((await reset(token)).status).toBe(400);
+    });
+
+    it('conta não confirmada passa a confirmada', async () => {
+      await register();
+      const token = await requestReset();
+      const res = await reset(token);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ emailConfirmed: true });
+    });
+
+    it('outro token de reset pendente da mesma conta deixa de valer', async () => {
+      await confirmed();
+      const first = await requestReset();
+      // O limite por e-mail impede um 2º pedido; semeia o segundo token direto no banco.
+      const other = generateToken();
+      const [user] = await db.select().from(users);
+      await db.insert(emailTokens).values({
+        userId: user!.id,
+        tokenHash: other.hash,
+        purpose: 'reset_password',
+        expiresAt: new Date(Date.now() + 3600_000),
+      });
+      expect((await reset(first)).status).toBe(200);
+      expect((await reset(other.token, 'outra-senha-789')).status).toBe(400);
+    });
+
+    it('senha de 9 caracteres → 400', async () => {
+      await confirmed();
+      const token = await requestReset();
+      const res = await reset(token, '123456789');
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ code: 'validation_failed' });
+    });
+
+    it('11ª tentativa do mesmo IP em 15 min → 429', async () => {
+      for (let i = 0; i < 10; i++) expect((await reset(`t${i}`)).status).toBe(400);
+      expect((await reset('t11')).status).toBe(429);
     });
   });
 

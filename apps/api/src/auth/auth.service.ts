@@ -11,7 +11,7 @@ import type { Me } from '@zerocast/contracts';
 import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { ENV, type Env } from '../config/env.js';
 import { DB, type Database } from '../db/db.module.js';
-import { emailTokens, users } from '../db/schema.js';
+import { emailTokens, sessions, users } from '../db/schema.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { RateLimitService } from './rate-limit.service.js';
@@ -21,6 +21,7 @@ import { generateToken, hashToken } from './tokens.js';
 const HOUR = 3600;
 const QUARTER_HOUR = 900;
 const CONFIRM_TTL_MS = 24 * HOUR * 1000;
+const RESET_TTL_MS = HOUR * 1000;
 
 /** Piso de duração de toda resposta de cadastro (ver `register`). */
 export const REGISTER_MIN_RESPONSE_MS = 1000;
@@ -73,8 +74,76 @@ export class AuthService implements OnModuleInit {
     await this.rateLimit.hit(`register:ip:${ip}`, 5, HOUR);
     const startedAt = Date.now();
     await this.registerAccount(email, password);
+    await this.holdUntilFloor(startedAt);
+  }
+
+  /** Segura a resposta até `registerMinResponseMs` desde `startedAt`. */
+  private async holdUntilFloor(startedAt: number): Promise<void> {
     const remaining = this.registerMinResponseMs - (Date.now() - startedAt);
     if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+  }
+
+  /**
+   * Resposta idêntica exista a conta ou não: o limite por e-mail (1 por hora) só deixa de enviar,
+   * nunca vira 429, e o piso de tempo esconde se houve envio.
+   */
+  async forgotPassword(email: string, ip: string): Promise<void> {
+    await this.rateLimit.hit(`forgot:ip:${ip}`, 5, HOUR);
+    const startedAt = Date.now();
+    const [user] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    if (user && (await this.rateLimit.tryHit(`forgot:email:${email}`, 1, HOUR))) {
+      const token = await this.insertToken(this.db, user.id, 'reset_password', RESET_TTL_MS);
+      try {
+        await this.mailer.sendPasswordReset(email, this.resetUrl(token));
+      } catch (error) {
+        this.logger.error(
+          `Falha ao enviar o e-mail de redefinição de senha: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    await this.holdUntilFloor(startedAt);
+  }
+
+  async resetPassword(token: string, password: string, ip: string): Promise<AuthResult> {
+    await this.rateLimit.hit(`reset:ip:${ip}`, 10, QUARTER_HOUR);
+    const passwordHash = await hashPassword(password);
+    const userId = await this.db.transaction(async (tx) => {
+      const [used] = await tx
+        .update(emailTokens)
+        .set({ usedAt: sql`now()` })
+        .where(
+          and(
+            eq(emailTokens.tokenHash, hashToken(token)),
+            eq(emailTokens.purpose, 'reset_password'),
+            isNull(emailTokens.usedAt),
+            gt(emailTokens.expiresAt, sql`now()`),
+          ),
+        )
+        .returning({ userId: emailTokens.userId });
+      if (!used) return null;
+      await tx
+        .update(users)
+        .set({ passwordHash, emailConfirmedAt: sql`coalesce(${users.emailConfirmedAt}, now())` })
+        .where(eq(users.id, used.userId));
+      await tx.delete(sessions).where(eq(sessions.userId, used.userId));
+      await tx
+        .delete(emailTokens)
+        .where(
+          and(
+            eq(emailTokens.userId, used.userId),
+            eq(emailTokens.purpose, 'reset_password'),
+            isNull(emailTokens.usedAt),
+          ),
+        );
+      return used.userId;
+    });
+    if (!userId) {
+      throw new BadRequestException({
+        code: 'invalid_token',
+        message: 'Este link de redefinição é inválido ou expirou.',
+      });
+    }
+    return this.startSession(userId);
   }
 
   private async registerAccount(email: string, password: string): Promise<void> {
@@ -87,7 +156,7 @@ export class AuthService implements OnModuleInit {
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id });
       if (!user) return null;
-      return this.insertConfirmationToken(tx, user.id);
+      return this.insertToken(tx, user.id, 'confirm_email', CONFIRM_TTL_MS);
     });
     if (!created) {
       // A senha digitada agora é descartada: a conta fica com a do primeiro cadastro.
@@ -158,7 +227,7 @@ export class AuthService implements OnModuleInit {
   async resendConfirmation(user: SessionUser): Promise<void> {
     if (user.emailConfirmed) return;
     await this.rateLimit.hit(`resend:user:${user.id}`, 3, HOUR);
-    const token = await this.insertConfirmationToken(this.db, user.id);
+    const token = await this.insertToken(this.db, user.id, 'confirm_email', CONFIRM_TTL_MS);
     // Só depois do envio os links anteriores deixam de valer; se falhar, o antigo continua.
     if (!(await this.trySendConfirmation(user.email, token))) return;
     await this.db
@@ -226,28 +295,39 @@ export class AuthService implements OnModuleInit {
     };
   }
 
-  private async insertConfirmationToken(
+  private async insertToken(
     db: Pick<Database, 'insert'>,
     userId: string,
+    purpose: 'confirm_email' | 'reset_password',
+    ttlMs: number,
   ): Promise<string> {
     const { token, hash } = generateToken();
     await db.insert(emailTokens).values({
       userId,
       tokenHash: hash,
-      expiresAt: new Date(Date.now() + CONFIRM_TTL_MS),
+      purpose,
+      expiresAt: new Date(Date.now() + ttlMs),
     });
     return token;
   }
 
+  private baseUrl(): string {
+    return this.env.appBaseUrl.replace(/\/+$/, '');
+  }
+
   private loginUrl(): string {
-    return `${this.env.appBaseUrl.replace(/\/+$/, '')}/entrar`;
+    return `${this.baseUrl()}/entrar`;
   }
 
   private forgotPasswordUrl(): string {
-    return `${this.env.appBaseUrl.replace(/\/+$/, '')}/esqueci-senha`;
+    return `${this.baseUrl()}/esqueci-senha`;
   }
 
   private confirmUrl(token: string): string {
-    return `${this.env.appBaseUrl.replace(/\/+$/, '')}/confirmar?token=${token}`;
+    return `${this.baseUrl()}/confirmar?token=${token}`;
+  }
+
+  private resetUrl(token: string): string {
+    return `${this.baseUrl()}/redefinir-senha?token=${token}`;
   }
 }
