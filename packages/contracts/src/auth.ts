@@ -18,3 +18,12 @@ export interface ConfirmEmailRequest {
 export interface DeleteAccountRequest {
   password: string;
 }
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  token: string;
+  password: string;
+}

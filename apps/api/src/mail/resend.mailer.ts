@@ -1,6 +1,7 @@
 import { accountExistsEmail } from './account-exists-email.js';
 import { confirmationEmail } from './confirmation-email.js';
 import type { Mailer } from './mailer.js';
+import { passwordResetEmail } from './password-reset-email.js';
 
 /** Teto do trecho do corpo de erro que vai para a mensagem (e daí para o log). */
 const MAX_DETAIL = 300;
@@ -19,8 +20,12 @@ export class ResendMailer implements Mailer {
     return this.send(to, confirmationEmail(confirmUrl));
   }
 
-  sendAccountExists(to: string, loginUrl: string): Promise<void> {
-    return this.send(to, accountExistsEmail(loginUrl));
+  sendAccountExists(to: string, loginUrl: string, forgotPasswordUrl: string): Promise<void> {
+    return this.send(to, accountExistsEmail(loginUrl, forgotPasswordUrl));
+  }
+
+  sendPasswordReset(to: string, resetUrl: string): Promise<void> {
+    return this.send(to, passwordResetEmail(resetUrl));
   }
 
   private async send(

@@ -105,7 +105,7 @@ export class AuthService implements OnModuleInit {
   private async tryNotifyAccountExists(to: string): Promise<void> {
     if (!(await this.rateLimit.tryHit(`register-exists:email:${to}`, 1, HOUR))) return;
     try {
-      await this.mailer.sendAccountExists(to, this.loginUrl());
+      await this.mailer.sendAccountExists(to, this.loginUrl(), this.forgotPasswordUrl());
     } catch (error) {
       this.logger.error(
         `Falha ao enviar o aviso de cadastro repetido: ${error instanceof Error ? error.message : String(error)}`,
@@ -241,6 +241,10 @@ export class AuthService implements OnModuleInit {
 
   private loginUrl(): string {
     return `${this.env.appBaseUrl.replace(/\/+$/, '')}/entrar`;
+  }
+
+  private forgotPasswordUrl(): string {
+    return `${this.env.appBaseUrl.replace(/\/+$/, '')}/esqueci-senha`;
   }
 
   private confirmUrl(token: string): string {

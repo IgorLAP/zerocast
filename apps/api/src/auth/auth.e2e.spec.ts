@@ -33,7 +33,13 @@ describe('auth', () => {
     await app.close();
   });
 
-  type OutboxLine = { to: string; kind: string; confirmUrl: string; loginUrl: string };
+  type OutboxLine = {
+    to: string;
+    kind: string;
+    confirmUrl: string;
+    loginUrl: string;
+    forgotPasswordUrl: string;
+  };
   const outboxLines = (): OutboxLine[] => {
     try {
       return readFileSync(outbox, 'utf8')
@@ -102,7 +108,11 @@ describe('auth', () => {
       expect(notices()).toHaveLength(0);
       await register();
       expect(notices()).toEqual([
-        expect.objectContaining({ to: 'foo@example.com', loginUrl: `${ORIGIN}/entrar` }),
+        expect.objectContaining({
+          to: 'foo@example.com',
+          loginUrl: `${ORIGIN}/entrar`,
+          forgotPasswordUrl: `${ORIGIN}/esqueci-senha`,
+        }),
       ]);
       await register();
       expect(notices()).toHaveLength(1);

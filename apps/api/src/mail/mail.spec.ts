@@ -8,6 +8,7 @@ import { confirmationEmail } from './confirmation-email.js';
 import { FileMailer } from './file.mailer.js';
 import { LogMailer } from './log.mailer.js';
 import { createMailer } from './mail.module.js';
+import { passwordResetEmail } from './password-reset-email.js';
 import { ResendMailer } from './resend.mailer.js';
 
 describe('confirmationEmail', () => {
@@ -25,7 +26,7 @@ describe('confirmationEmail', () => {
 describe('accountExistsEmail', () => {
   it('avisa da tentativa, diz que a senha nova não vale e traz o link de entrada', () => {
     const url = 'http://x.co/entrar?a=1&b=<c>';
-    const mail = accountExistsEmail(url);
+    const mail = accountExistsEmail(url, 'http://x.co/esqueci-senha?a=1&b=<c>');
     expect(mail.subject).toBe('Tentativa de cadastro no zerocast');
     for (const body of [mail.text, mail.html]) {
       expect(body).toContain('já tem uma conta');
@@ -35,6 +36,21 @@ describe('accountExistsEmail', () => {
     }
     expect(mail.text).toContain(url);
     expect(mail.html).toContain('http://x.co/entrar?a=1&amp;b=&lt;c&gt;');
+    expect(mail.text).toContain('http://x.co/esqueci-senha?a=1&b=<c>');
+    expect(mail.html).toContain('http://x.co/esqueci-senha?a=1&amp;b=&lt;c&gt;');
+  });
+});
+
+describe('passwordResetEmail', () => {
+  it('tem assunto, link, validade de 1 hora e aviso para quem não pediu', () => {
+    const url = 'http://x.co/redefinir-senha?token=a&b';
+    const mail = passwordResetEmail(url);
+    expect(mail.subject).toBe('Redefinição de senha no zerocast');
+    expect(mail.text).toContain(url);
+    expect(mail.text).toContain('1 hora');
+    expect(mail.text).toContain('Se não foi você');
+    expect(mail.html).toContain('http://x.co/redefinir-senha?token=a&amp;b');
+    expect(mail.html).toContain('Se não foi você');
   });
 });
 
@@ -63,12 +79,27 @@ describe('ResendMailer', () => {
   it('aviso de conta existente vai pela mesma API, com o assunto próprio', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    await new ResendMailer('k', 'f').sendAccountExists('foo@example.com', 'http://x.co/entrar');
+    await new ResendMailer('k', 'f').sendAccountExists(
+      'foo@example.com',
+      'http://x.co/entrar',
+      'http://x.co/esqueci-senha',
+    );
     const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
     expect(body).toMatchObject({
       from: 'f',
       to: ['foo@example.com'],
       subject: 'Tentativa de cadastro no zerocast',
+    });
+  });
+
+  it('redefinição de senha vai pela mesma API, com o assunto próprio', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await new ResendMailer('k', 'f').sendPasswordReset('foo@example.com', 'http://x.co/r?token=t');
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({
+      to: ['foo@example.com'],
+      subject: 'Redefinição de senha no zerocast',
     });
   });
 
@@ -126,8 +157,9 @@ describe('FileMailer e LogMailer', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'zc-mail-')), 'outbox.jsonl');
     const mailer = new FileMailer(file);
     await mailer.sendConfirmation('a@b.co', 'u1');
-    await mailer.sendAccountExists('a@b.co', 'http://x.co/entrar');
-    const [confirmation, exists] = readFileSync(file, 'utf8')
+    await mailer.sendAccountExists('a@b.co', 'http://x.co/entrar', 'http://x.co/esqueci-senha');
+    await mailer.sendPasswordReset('a@b.co', 'http://x.co/r?token=t');
+    const [confirmation, exists, reset] = readFileSync(file, 'utf8')
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as Record<string, unknown>);
@@ -136,13 +168,20 @@ describe('FileMailer e LogMailer', () => {
       to: 'a@b.co',
       kind: 'account_exists',
       loginUrl: 'http://x.co/entrar',
+      forgotPasswordUrl: 'http://x.co/esqueci-senha',
+    });
+    expect(reset).toMatchObject({
+      to: 'a@b.co',
+      kind: 'password_reset',
+      resetUrl: 'http://x.co/r?token=t',
     });
   });
 
   it('LogMailer resolve sem enviar nada', async () => {
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await expect(new LogMailer().sendConfirmation('a@b.co', 'u')).resolves.toBeUndefined();
-    await expect(new LogMailer().sendAccountExists('a@b.co', 'u')).resolves.toBeUndefined();
+    await expect(new LogMailer().sendAccountExists('a@b.co', 'u', 'f')).resolves.toBeUndefined();
+    await expect(new LogMailer().sendPasswordReset('a@b.co', 'u')).resolves.toBeUndefined();
   });
 });
 

@@ -10,8 +10,15 @@ export class LogMailer implements Mailer {
     return Promise.resolve();
   }
 
-  sendAccountExists(to: string, loginUrl: string): Promise<void> {
-    this.logger.log(`Aviso de cadastro repetido para ${to}: ${loginUrl}`);
+  sendAccountExists(to: string, loginUrl: string, forgotPasswordUrl: string): Promise<void> {
+    this.logger.log(
+      `Aviso de cadastro repetido para ${to}: ${loginUrl} (esqueci a senha: ${forgotPasswordUrl})`,
+    );
+    return Promise.resolve();
+  }
+
+  sendPasswordReset(to: string, resetUrl: string): Promise<void> {
+    this.logger.log(`E-mail de redefinição de senha para ${to}: ${resetUrl}`);
     return Promise.resolve();
   }
 }
