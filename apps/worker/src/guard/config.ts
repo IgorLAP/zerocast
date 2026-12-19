@@ -41,7 +41,7 @@ export function parseGuardConfig(env: Env): GuardConfig {
   };
 }
 
-/** Segredos no SSM sob `SSM_PREFIX` (o mesmo do worker); nomes e timeout no ambiente. */
+/** Segredos no SSM sob `SSM_PREFIX` (o caminho próprio da guard, `/zerocast/guard/`); nomes e timeout no ambiente. */
 export async function loadGuardConfig(
   env: Env = process.env,
   loadSecrets: (prefix: string) => Promise<Record<string, string>> = loadSecretsFromSsm,

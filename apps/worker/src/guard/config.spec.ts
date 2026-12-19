@@ -42,11 +42,11 @@ describe('loadGuardConfig', () => {
       DATABASE_URL: 'postgres://ssm',
       CLOUDFLARE_ANALYTICS_TOKEN: 'tok-ssm',
     });
-    const env = { ...ENV, CLOUDFLARE_ANALYTICS_TOKEN: undefined, SSM_PREFIX: '/zerocast/worker/' };
+    const env = { ...ENV, CLOUDFLARE_ANALYTICS_TOKEN: undefined, SSM_PREFIX: '/zerocast/guard/' };
     await expect(loadGuardConfig(env, loadSecrets)).resolves.toMatchObject({
       databaseUrl: 'postgres://ssm',
       cloudflare: { token: 'tok-ssm' },
     });
-    expect(loadSecrets).toHaveBeenCalledWith('/zerocast/worker/');
+    expect(loadSecrets).toHaveBeenCalledWith('/zerocast/guard/');
   });
 });

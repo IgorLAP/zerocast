@@ -43,7 +43,7 @@ resource "aws_iam_role_policy" "guard" {
 resource "aws_iam_role_policy" "guard_ssm" {
   name   = "ssm-read"
   role   = aws_iam_role.guard.id
-  policy = data.aws_iam_policy_document.worker_ssm.json
+  policy = data.aws_iam_policy_document.guard_ssm.json
 }
 
 resource "aws_lambda_function" "guard" {
@@ -64,7 +64,7 @@ resource "aws_lambda_function" "guard" {
   environment {
     variables = {
       NODE_ENV              = "production"
-      SSM_PREFIX            = local.worker_ssm_prefix
+      SSM_PREFIX            = local.guard_ssm_prefix
       WORKER_FUNCTION_NAME  = aws_lambda_function.worker.function_name
       WORKER_TIMEOUT_S      = tostring(local.worker_timeout_s)
       CLOUDFLARE_ACCOUNT_ID = var.cloudflare_account_id
