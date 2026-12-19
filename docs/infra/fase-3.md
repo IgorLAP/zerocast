@@ -26,9 +26,9 @@ Resumo do estado:
 | 4. Layer do FFmpeg (zip) | Igor | feito em 2026-12-19 (7.0.2, `md5sum` OK, 51.062.405 bytes) |
 | 5. Clipes de demonstração (`media:clip`) | Igor | feito em 2026-12-19 |
 | 6. Build, `terraform plan/apply` e conferência no console | Igor | feito em 2026-12-19 (19 criados, 2 alterados, 0 destruídos) |
-| 7. Merge e deploy | Igor | pendente |
-| 8. Verificação em produção | Igor | pendente |
-| 9. GB-s medido por run | Igor | pendente |
+| 7. Merge e deploy | Igor | feito em 2026-12-19 (PRs #10, #11 e #12) |
+| 8. Verificação em produção | Igor | em andamento: 8.1 e 8.2 ok em 2026-12-19 |
+| 9. GB-s medido por run | Igor | medido: ~430 GB-s, acima de 300 |
 | 10. Conferência de custo (Free Tier com Lambda e SQS) | Igor | pendente |
 
 Nenhum segredo ou variável nova no GitHub: o deploy usa o mesmo papel OIDC (`AWS_DEPLOY_ROLE_ARN`), que o `apply` amplia para o worker e a guard.
@@ -385,7 +385,7 @@ Não use o CloudWatch Logs Insights para isso: ele cobra por GB consultado.
 
 | Data | Clipe | Billed Duration 360p / 480p / 720p / 1080p (ms) | GB-s do run | Dentro de 300? |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-19 | `tears-of-steel-clip` (30 s) | 23.037 / 31.622 / 56.649 / 103.719 | ~430 | não: aplicar a ordem abaixo |
 
 Se passar de 300 GB-s, a ordem combinada na spec é: primeiro encurtar o clipe (30 s → 20 s), depois um preset do FFmpeg mais rápido no worker; a cota diária de 20 e a qualidade 1080p só caem por último, com o Igor consultado.
 
