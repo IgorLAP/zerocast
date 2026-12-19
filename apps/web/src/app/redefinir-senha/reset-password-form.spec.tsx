@@ -68,7 +68,8 @@ describe('ResetPasswordForm', () => {
     submit();
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(INVALID);
-    expect(document.activeElement).toBe(alert);
+    // O foco vem de um useEffect, que pode rodar depois de o alerta aparecer no DOM.
+    await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(screen.getByRole('link').getAttribute('href')).toBe('/esqueci-senha');
     expect(screen.queryByLabelText('Nova senha')).toBeNull();
     expect(mock.replace).not.toHaveBeenCalled();

@@ -44,7 +44,8 @@ describe('RegisterForm', () => {
         'Enviamos uma mensagem para ana@example.com. Se a conta for nova, ela traz o link de confirmação, que vale por 24 horas. Se o e-mail já tinha conta, ela explica como entrar.',
       ),
     ).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('status'));
+    // O foco vem de um useEffect, que pode rodar depois de o texto aparecer no DOM.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('status')));
     expect(apiFetch).toHaveBeenCalledWith('/auth/register', {
       method: 'POST',
       json: { email: 'ana@example.com', password: 'senha-bem-longa', acceptedPrivacy: true },
