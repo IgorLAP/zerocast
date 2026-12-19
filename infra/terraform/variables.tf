@@ -51,3 +51,41 @@ variable "lambda_zip_path" {
   type        = string
   default     = "../../apps/api/dist/lambda/api.zip"
 }
+
+variable "cloudflare_account_id" {
+  description = "Account ID da Cloudflare (painel > R2 > Overview, ou a URL do painel). Usado no lifecycle do bucket de mídia, no R2_ACCOUNT_ID do worker e no CLOUDFLARE_ACCOUNT_ID da guard."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{32}$", var.cloudflare_account_id))
+    error_message = "cloudflare_account_id deve ter 32 caracteres hexadecimais."
+  }
+}
+
+variable "worker_reserved_concurrency" {
+  description = "Concorrência reservada do worker (conversões simultâneas). O Terraform só a define na criação: a trava de custo a altera em tempo de execução."
+  type        = number
+  default     = 8
+
+  validation {
+    condition     = var.worker_reserved_concurrency >= 1
+    error_message = "worker_reserved_concurrency deve ser pelo menos 1."
+  }
+}
+
+variable "worker_zip_path" {
+  description = "Pacote do worker usado só na criação da Lambda (pnpm nx build worker); depois o CI publica o código."
+  type        = string
+  default     = "../../apps/worker/dist/lambda/worker.zip"
+}
+
+variable "guard_zip_path" {
+  description = "Pacote da guard usado só na criação da Lambda (pnpm nx build worker); depois o CI publica o código."
+  type        = string
+  default     = "../../apps/worker/dist/lambda/guard.zip"
+}
+
+variable "ffmpeg_layer_zip_path" {
+  description = "Zip da layer do FFmpeg (arm64) com bin/ffmpeg e bin/ffprobe na raiz. Precisa existir em todo plan/apply: um zip diferente publica uma versão nova da layer."
+  type        = string
+}
