@@ -61,6 +61,32 @@ describe('Demonstração do pipeline', () => {
     cy.contains('Você ainda tem 2 conversões hoje.').should('exist');
     // A URL do master é sintética: basta o player existir, sem tocar
     cy.get('[data-testid=player]').should('exist');
+    // O histórico lista a conversão, marcada como a escolhida
+    cy.get('section[aria-labelledby=run-history-title] button')
+      .should('have.length', 1)
+      .first()
+      .should('have.attr', 'aria-current', 'true')
+      .and('contain', 'Big Buck Bunny (clipe)')
+      .and('contain', 'Pronto');
+    cy.checkA11y();
+
+    // Segunda conversão: entra no topo do histórico, já escolhida
+    cy.get('button[aria-label="Converter Sintel (clipe)"]').click();
+    // O raio-x troca para a nova antes de esperar o "Pronto" (o da anterior ainda está na tela)
+    cy.get('#xray-title').should('have.text', 'Sintel (clipe)');
+    cy.contains('[role=status]', 'Estado da conversão: Pronto', { timeout: 30000 }).should('exist');
+    cy.get('section[aria-labelledby=run-history-title] button').as('history');
+    cy.get('@history').should('have.length', 2);
+    cy.get('@history').eq(0).should('contain', 'Sintel (clipe)').and('have.attr', 'aria-current');
+    cy.get('@history').eq(1).should('not.have.attr', 'aria-current');
+
+    // Escolher a anterior leva o raio-x e o player de volta para ela
+    cy.get('@history').eq(1).click();
+    cy.get('#xray-title').should('have.text', 'Big Buck Bunny (clipe)');
+    cy.get('@history').eq(1).should('have.attr', 'aria-current', 'true');
+    cy.get('@history').eq(0).should('not.have.attr', 'aria-current');
+    cy.get('[data-testid=player]').should('exist');
+    cy.contains('Você ainda tem 1 conversão hoje.').should('exist');
     cy.checkA11y();
   });
 });

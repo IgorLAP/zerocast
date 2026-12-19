@@ -216,3 +216,29 @@ button.danger {
 .xray .player {
   margin-top: var(--zc-space-4);
 }
+
+.run-history {
+  margin-top: var(--zc-space-5);
+}
+
+.run-history ul {
+  display: grid;
+  gap: var(--zc-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.run-history button {
+  width: 100%;
+  background: transparent;
+  color: var(--zc-color-text);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.run-history button[aria-current='true'] {
+  background: var(--zc-color-accent);
+  color: var(--zc-color-bg);
+  font-weight: 600;
+}
