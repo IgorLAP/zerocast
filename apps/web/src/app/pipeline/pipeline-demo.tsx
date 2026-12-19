@@ -9,7 +9,7 @@ import { createPipelineRun, fetchPipelineRuns, fetchPipelineStatus } from '../..
 import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
 import { mediaUrl } from '../../lib/media-url';
 import { hasSessionHint } from '../../lib/session-hint';
-import { RunHistory } from './run-history';
+import { mergeRuns, RunHistory } from './run-history';
 import { RunXray, runLabel } from './run-xray';
 import { isActiveRun, usePipelineRun } from './use-pipeline-run';
 
@@ -66,6 +66,8 @@ export function PipelineDemo() {
   const { run } = tracked;
   // Run visto ainda ativo: ao chegar a um estado final, o status pode ter mudado (trava, cota).
   const activeRunId = useRef<string | null>(null);
+  /** Número da última consulta do histórico. */
+  const listSeq = useRef(0);
 
   useEffect(() => {
     if (!hasSessionHint()) {
@@ -104,8 +106,12 @@ export function PipelineDemo() {
     // falhar, o status anterior continua valendo e um 423 no próximo POST corrige.
     fetchPipelineStatus().then(setStatus, () => undefined);
     // O histórico também: a versão do servidor substitui a montada localmente.
+    // Só a consulta mais recente vale: uma resposta antiga, fora de ordem, não volta a lista.
+    const seq = ++listSeq.current;
     fetchPipelineRuns().then(
-      (history) => setRuns(history.runs),
+      (history) => {
+        if (seq === listSeq.current) setRuns((list) => mergeRuns(history.runs, list));
+      },
       () => undefined,
     );
   }, [run]);

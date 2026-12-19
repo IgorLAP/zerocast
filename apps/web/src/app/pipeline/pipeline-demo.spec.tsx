@@ -10,6 +10,7 @@ vi.mock('../../components/player/video-player', () => ({
 }));
 
 import { PipelineDemo } from './pipeline-demo';
+import { runTime } from './run-history';
 
 const LOCK_NOTICE =
   'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
@@ -457,8 +458,7 @@ describe('PipelineDemo', () => {
   });
 
   describe('histórico "Suas conversões"', () => {
-    const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const at = (iso: string) => time.format(new Date(iso));
+    const at = (iso: string) => runTime(new Date(iso), new Date());
     const ready = (id: string, clipSlug: string, createdAt: string, expired = false) =>
       runView(id, 'ready', {
         clipSlug,
@@ -572,6 +572,42 @@ describe('PipelineDemo', () => {
       // O item escolhido continua o mesmo; a escolha de clipes volta.
       expect(items().map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true']);
       expect(screen.getAllByRole('button', { name: /^Converter/ }).length).toBeGreaterThan(0);
+    });
+
+    it('uma resposta atrasada do histórico não tira da lista o run criado depois', async () => {
+      const active = runView('r3', 'processing', { clipSlug: 'sintel-clip' });
+      const routes: Routes = { list: [active, R2], runs: { r3: active }, post: { runId: 'r4' } };
+      serve(routes);
+      const served = mock.apiFetch.getMockImplementation()!;
+      let releaseLate: () => void = () => undefined;
+      let listCall = 0;
+      mock.apiFetch.mockImplementation((path: string, init?: { method?: string }) => {
+        if (path !== '/pipeline/runs' || init?.method === 'POST') return served(path, init);
+        listCall += 1;
+        if (listCall !== 2) return served(path, init);
+        // A consulta disparada pelo fim do r3 só responde depois do run novo, sem ele.
+        const stale = { runs: [ready('r3', 'sintel-clip', active.createdAt), R2] };
+        return new Promise((resolve) => (releaseLate = () => resolve(stale)));
+      });
+      render(<PipelineDemo />);
+      await screen.findByRole('heading', { name: 'Suas conversões' });
+
+      routes.runs = { r3: ready('r3', 'sintel-clip', active.createdAt) };
+      await waitFor(() => expect(listCall).toBe(2), { timeout: 3000 });
+      const fresh = runView('r4', 'processing', {
+        clipSlug: 'tears-of-steel-clip',
+        createdAt: '2026-12-19T12:00:00.000Z',
+      });
+      routes.runs = { r4: fresh };
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Converter Tears of Steel (clipe)' }),
+      );
+      await waitFor(() => expect(items()).toHaveLength(3));
+
+      await act(async () => releaseLate());
+      expect(items()).toHaveLength(3);
+      expect(items()[0]!.textContent).toMatch(/^Tears of Steel \(clipe\) · .* · Convertendo$/);
+      expect(items()[0]!.getAttribute('aria-current')).toBe('true');
     });
   });
 });
