@@ -53,7 +53,17 @@ A API (`apps/api`, NestJS) roda em AWS Lambda e responde em `https://api.zerocas
 - **Papéis:** `user`, `demo_admin` e `admin`. A escrita do catálogo é só do `admin`; o `demo_admin` recebe 403 na API.
 - **Privacidade e exclusão:** `/privacidade` descreve os dados guardados; "Minha conta" permite excluir a conta e tudo ligado a ela.
 - **Infraestrutura como código:** Lambda, CloudFront, ACM, papel de deploy e DNS ficam em `infra/terraform/`, com estado em bucket R2 privado ([ADR 0008](docs/adr/0008-terraform-com-estado-no-r2.md)). O deploy do código da API é feito pelo GitHub Actions com OIDC, sem chave fixa. O passo a passo dos painéis está em [docs/infra/fase-2.md](docs/infra/fase-2.md).
-- **Rumo do produto:** não há upload aberto; o pipeline de conversão será mostrado por uma demonstração para o usuário logado ([ADR 0012](docs/adr/0012-demonstracao-do-pipeline-no-lugar-do-upload-aberto.md)).
+- **Rumo do produto:** não há upload aberto; o pipeline de conversão é mostrado por uma demonstração para o usuário logado ([ADR 0012](docs/adr/0012-demonstracao-do-pipeline-no-lugar-do-upload-aberto.md)).
+
+## Demonstração do pipeline e trava de custo
+
+Em `/pipeline`, quem está logado e com e-mail confirmado escolhe um dos 3 clipes de ~30 s (recortados dos filmes da Blender e guardados no R2) e dispara a conversão. A API cria o run e invoca a Lambda do worker (`apps/worker`, FFmpeg numa layer arm64) de forma assíncrona, uma vez por qualidade; as 4 qualidades convertem em paralelo e a página mostra, ao vivo, o "raio-x" de cada uma (tempo na fila, duração na Lambda, tamanho, segmentos) até o resultado tocar no player.
+
+- **Sem SQS como gatilho:** a fila interna da invocação assíncrona dispensa a consulta contínua da fila vazia; o SQS fica só como DLQ ([ADR 0014](docs/adr/0014-invocacao-assincrona-em-vez-de-sqs-como-gatilho.md)). O worker grava o progresso direto no Postgres, com o esquema compartilhado em `packages/db` ([ADR 0015](docs/adr/0015-worker-grava-direto-no-postgres.md)).
+- **Limites:** uma conversão ativa por conta e 20 por dia no total. O resultado é apagado do R2 em 1 dia por uma regra de ciclo de vida; o catálogo continua entrando pela CLI ([ADR 0013](docs/adr/0013-pipeline-so-para-clipes-de-demonstracao.md)).
+- **Trava mínima de custo:** de hora em hora, a Lambda `guard` mede o consumo do mês da conta inteira (Lambda e SQS pelo CloudWatch, R2 pela API de análise da Cloudflare) e grava em `usage_snapshots`. Com qualquer métrica em 80% da cota, ou 3 medições seguidas com erro, a demonstração trava: a concorrência do worker vai a 0, os runs em andamento falham com o motivo e a página mostra o aviso de pausa. Só o admin libera ([ADR 0016](docs/adr/0016-trava-minima-de-custo.md)).
+
+O passo a passo da infraestrutura desta fase está em [docs/infra/fase-3.md](docs/infra/fase-3.md).
 
 ## Custo zero
 
@@ -64,7 +74,9 @@ Tudo roda em cotas gratuitas **permanentes**, sem trial que expira. A única des
 | Cloudflare R2 | Mídia HLS e estado do Terraform | 10 GB-mês, 1 milhão de operações classe A e 10 milhões de classe B por mês; saída gratuita | Cobraria. Contido pelo cache do Cloudflare na frente (segmentos com cache longo) e pelo WAF que bloqueia hotlink |
 | Cloudflare (DNS, cache, WAF) | Domínio, `media.` e regras de proteção | Plano Free | Sem cobrança |
 | Vercel | Site Next.js | Hobby (uso não comercial) | Sem cobrança: o plano não tem faturamento |
-| AWS Lambda | API NestJS | *Always free*: 1 milhão de requisições e 400 mil GB-s por mês | Cobraria. Contido pela concorrência reservada de 5 e pelo teto de requisições do CloudFront Free |
+| AWS Lambda | API NestJS, worker de conversão e guard da trava | *Always free*: 1 milhão de requisições e 400 mil GB-s por mês | Cobraria. Contido pela concorrência reservada (API 5, worker 8, guard 1), pelo teto de requisições do CloudFront Free, pela cota de 20 conversões por dia e pela trava de custo |
+| AWS SQS | Fila de falhas (DLQ) do worker | *Always free*: 1 milhão de requisições por mês | Cobraria. Sem consulta contínua: a fila só recebe as invocações que esgotam as tentativas |
+| AWS EventBridge Scheduler | Execução da guard de hora em hora | 14 milhões de invocações por mês, *always free* | Uso fixo de ~720 por mês |
 | AWS CloudFront | Frente da API em `api.` | Plano Free: US$ 0/mês, 1 milhão de requisições e 100 GB por mês | Sem cobrança de excedente |
 | AWS SSM, KMS, ACM, CloudWatch Logs | Segredos, certificado e logs (retenção de 14 dias) | Parâmetros Standard e certificado público sem custo; os SecureString são decifrados pela chave gerenciada `aws/ssm` (20 mil requisições ao KMS por mês, *always free*); logs com 5 GB por mês *always free* | Logs contidos pela retenção curta; o KMS só é chamado na partida a frio da Lambda |
 | Neon | PostgreSQL | Free, sem cartão | Para ao atingir a cota; suspende o banco ocioso |
@@ -73,7 +85,7 @@ Tudo roda em cotas gratuitas **permanentes**, sem trial que expira. A única des
 
 Ficaram de fora, de propósito: S3, API Gateway, Secrets Manager, NAT e Amazon SES, que não têm cota gratuita permanente para este uso. O orçamento *Zero spend* da AWS avisa por e-mail no primeiro centavo, e a conferência periódica de cada painel está no [guia da fase 2](docs/infra/fase-2.md) (passo 10).
 
-Vem depois: uma trava automática que bloqueia o que estiver perto do limite antes de virar cobrança (a versão mínima entra na fase 3, junto com o pipeline) e, na fase 5, um **painel público de uso** com o consumo real de cada serviço contra a cota ([spec, seção 5](docs/superpowers/specs/2026-12-07-zerocast-design.md)).
+A trava mínima (fase 3) desliga a conversão quando o uso chega perto da cota (veja [Demonstração do pipeline e trava de custo](#demonstração-do-pipeline-e-trava-de-custo)). Vem depois, na fase 5: e-mail de alerta, o nível 2 da trava (pausar a reprodução) e um **painel público de uso** com o consumo real de cada serviço contra a cota ([spec, seção 5](docs/superpowers/specs/2026-12-07-zerocast-design.md)).
 
 ## Como rodar localmente
 
@@ -129,6 +141,10 @@ Os projetos ficam em `apps/`, `packages/` e `tools/`; o escopo dos pacotes é `@
 - [0010 Drizzle e Postgres no Neon](docs/adr/0010-drizzle-e-postgres-no-neon.md)
 - [0011 Resend para e-mail transacional](docs/adr/0011-resend-para-e-mail-transacional.md)
 - [0012 Demonstração do pipeline no lugar do upload aberto](docs/adr/0012-demonstracao-do-pipeline-no-lugar-do-upload-aberto.md)
+- [0013 Pipeline só para clipes de demonstração](docs/adr/0013-pipeline-so-para-clipes-de-demonstracao.md)
+- [0014 Invocação assíncrona em vez de SQS como gatilho](docs/adr/0014-invocacao-assincrona-em-vez-de-sqs-como-gatilho.md)
+- [0015 Worker grava direto no Postgres](docs/adr/0015-worker-grava-direto-no-postgres.md)
+- [0016 Trava mínima de custo](docs/adr/0016-trava-minima-de-custo.md)
 
 ## Créditos
 

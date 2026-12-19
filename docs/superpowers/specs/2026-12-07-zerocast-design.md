@@ -148,6 +148,9 @@ Página pública com barras de uso do mês (armazenamento, operações de leitur
 **Reprodução (catálogo):** página do filme → player pede o manifesto `.m3u8` → manifesto e segmentos servidos via cache do Cloudflare a partir do R2. A maioria das requisições deve ser cache hit (não consome operações do R2).
 
 **Upload → pronto:**
+
+> **Substituído na fase 3 (2026-12-17):** não há upload; o pipeline converte só clipes de demonstração já armazenados no R2, a API invoca o worker de forma assíncrona (o SQS fica só como DLQ) e o worker grava o progresso direto no Postgres. O fluxo vigente está na [spec da fase 3](2026-12-17-zerocast-fase-3-design.md) (§2 e §5) e nos ADRs 0013 a 0016.
+
 1. Usuário pede upload → API valida cota/trava, cria registro `video` (`status=awaiting_upload`) e devolve URL pré-assinada do R2.
 2. Navegador envia o arquivo direto ao R2 (pasta de originais).
 3. Front confirma o upload à API → API publica job no **SQS**, `status=queued`.
@@ -234,7 +237,7 @@ Ainda a definir por quem implementar, respeitando §5.1: hospedagem do app Next,
 
 1. **Streaming:** catálogo com os filmes Blender convertidos para HLS (conversão inicial pode ser feita localmente com FFmpeg e enviada ao R2), player adaptativo com legendas, deploy do app Next. *Já é demonstrável sozinho.*
 2. **API + contas:** NestJS + PostgreSQL, cadastro com confirmação de e-mail, login, catálogo servido pela API.
-3. **Upload e conversão:** URL pré-assinada, SQS, Lambda FFmpeg, status ao vivo, cotas, expiração.
+3. **Upload e conversão:** URL pré-assinada, SQS, Lambda FFmpeg, status ao vivo, cotas, expiração. *(Redefinida em 2026-12-17: demonstração do pipeline com clipes já armazenados e trava mínima de custo, sem upload nem ingestão do catálogo pela Lambda; ver a [spec da fase 3](2026-12-17-zerocast-fase-3-design.md).)*
 4. **Admin Angular + Design System compartilhado:** aprovação, fila, catálogo, comunicação com o Next. Inclui **tratamento de erros no front com toasts** (pedido do Igor em 2026-12-13, depois de um e-mail de confirmação recusado pelo Resend passar sem aviso): componente de toast no Design System e um ponto único no cliente da API que traduz `{ code, message }` em aviso. Restrição: o cadastro **continua** respondendo igual exista o e-mail ou não (§ proteção contra enumeração), então a falha de envio só pode aparecer no **reenvio** autenticado (`/auth/resend-confirmation`), que hoje engole o erro e responde 202 — passar a responder com erro quando o envio falhar. Se a fase 3 precisar de aviso de erro antes (upload, status), o toast é antecipado para ela.
 5. **Trava de custo + painel público de uso + AWS Budgets.**
 
