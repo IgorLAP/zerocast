@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoClips, getDemoClip, getFilm } from './index.js';
+import { CLIP_SECONDS, demoClips, getDemoClip, getFilm } from './index.js';
 
 describe('demoClips', () => {
   it('tem 3 clipes, um por filme, nos slugs esperados', () => {
@@ -17,6 +17,11 @@ describe('demoClips', () => {
       expect(c.posterPath).toBe(film?.posterPath);
       expect(c.durationSeconds).toBeGreaterThan(0);
     }
+  });
+
+  it('clipes de 20 s, a duração de CLIP_SECONDS', () => {
+    expect(CLIP_SECONDS).toBe(20);
+    for (const c of demoClips) expect(c.durationSeconds).toBe(CLIP_SECONDS);
   });
 
   it('getDemoClip encontra por slug', () => {

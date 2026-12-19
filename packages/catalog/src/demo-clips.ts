@@ -1,8 +1,8 @@
 import type { DemoClip } from '@zerocast/contracts';
 import { getFilm } from './catalog.js';
 
-// Duração definitiva vem do recorte feito na Task 10; 30 s até lá.
-const CLIP_SECONDS = 30;
+/** Duração dos clipes da demonstração; também a duração padrão do recorte no `media:clip`. */
+export const CLIP_SECONDS = 20;
 
 function clipOf(filmSlug: string, title: string): DemoClip {
   const film = getFilm(filmSlug);

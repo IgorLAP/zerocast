@@ -225,7 +225,7 @@ Requisitos: `ffmpeg` no PATH e as credenciais do R2 em `tools/media/.env.local`,
 pnpm nx run-many -t build -p catalog hls
 ```
 
-2. Para cada um dos 3 clipes, escolha um trecho de ~30 s com movimento e sem créditos, e rode `pnpm media:clip <arquivo-fonte> <clipSlug> <início-s>` (a duração padrão é 30 s, a mesma que `CLIP_SECONDS` em `packages/catalog` mostra na página):
+2. Para cada um dos 3 clipes, escolha um trecho de ~20 s com movimento e sem créditos, e rode `pnpm media:clip <arquivo-fonte> <clipSlug> <início-s>` (a duração padrão vem de `CLIP_SECONDS` em `packages/catalog`, hoje 20 s, o mesmo valor que a página mostra):
 
 ```bash
 pnpm media:clip "<caminho>/big_buck_bunny_1080p.mp4" big-buck-bunny-clip <início-s>
@@ -239,9 +239,9 @@ pnpm media:clip "<caminho>/tears_of_steel_1080p.mov"  tears-of-steel-clip <iníc
 
 | Clipe | Arquivo de origem | Início (s) | Duração (s) |
 |---|---|---|---|
-| `big-buck-bunny-clip` | `bbb_sunflower_1080p_30fps_normal.mp4` | 420 | 30 |
-| `sintel-clip` | `Sintel.2010.1080p.mkv` | 305 | 30 |
-| `tears-of-steel-clip` | `tears_of_steel_1080p.mov` | 365 | 30 |
+| `big-buck-bunny-clip` | `bbb_sunflower_1080p_30fps_normal.mp4` | 420 | 20 |
+| `sintel-clip` | `Sintel.2010.1080p.mkv` | 305 | 20 |
+| `tears-of-steel-clip` | `tears_of_steel_1080p.mov` | 365 | 20 |
 
 Os clipes ficam fora das regras de expiração (`demo/sources/` não casa com `demo/runs/` nem com `m/demo-`).
 
