@@ -38,6 +38,7 @@
         "command": "node scripts/bundle.mjs",
         "cwd": "{projectRoot}"
       },
+      "dependsOn": ["^build"],
       "cache": true,
       "inputs": ["production", "^production"],
       "outputs": ["{projectRoot}/dist/lambda"]
