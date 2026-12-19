@@ -11,7 +11,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { getDemoClip } from '@zerocast/catalog';
-import type { PipelineRunView, PipelineStatusView } from '@zerocast/contracts';
+import type { PipelineRunListView, PipelineRunView, PipelineStatusView } from '@zerocast/contracts';
 import { costLock, markStaleRenditions, pipelineRenditions, pipelineRuns } from '@zerocast/db';
 import { LADDER } from '@zerocast/hls';
 import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
@@ -25,8 +25,10 @@ import { WORKER_INVOKER, type WorkerInvoker } from './worker-invoker.js';
 export const DAILY_RUN_QUOTA = 20;
 /** Runs criados por conta por dia UTC, falhos inclusive: uma conta não monopoliza a cota global. */
 export const ACCOUNT_DAILY_RUN_QUOTA = 3;
-/** Um run concluído continua sendo o "atual" da conta por este tempo. */
+/** Um run concluído continua sendo o "atual" da conta por este tempo (e a janela do histórico). */
 const CURRENT_WINDOW_MS = 24 * 3_600_000;
+/** Teto defensivo do histórico: com os limites diários, a janela de 24 h não passa de ~6 runs. */
+const HISTORY_LIMIT = 10;
 /** Chave do `pg_advisory_xact_lock` que serializa a criação de runs (cota diária global). */
 const CREATE_LOCK_KEY = sql`hashtext('zerocast:pipeline:create-run')`;
 const WORKER_UNAVAILABLE = 'o worker não pôde ser acionado';
@@ -168,6 +170,36 @@ export class PipelineService {
     const active = (ACTIVE as readonly string[]).includes(run.status);
     if (!active && now.getTime() - finishedAt.getTime() > CURRENT_WINDOW_MS) return null;
     return this.view(run, now);
+  }
+
+  /** Runs da conta criados nas últimas 24 h, do mais novo para o mais antigo. */
+  async list(userId: string): Promise<PipelineRunListView> {
+    await this.sweepStale();
+    const now = new Date();
+    const runs = await this.db
+      .select()
+      .from(pipelineRuns)
+      .where(
+        and(
+          eq(pipelineRuns.userId, userId),
+          gte(pipelineRuns.createdAt, new Date(now.getTime() - CURRENT_WINDOW_MS)),
+        ),
+      )
+      .orderBy(desc(pipelineRuns.createdAt))
+      .limit(HISTORY_LIMIT);
+    if (runs.length === 0) return { runs: [] };
+    const ids = runs.map((r) => r.id);
+    const renditions = await this.db
+      .select()
+      .from(pipelineRenditions)
+      .where(inArray(pipelineRenditions.runId, ids));
+    const viewOf = (run: (typeof runs)[number]) =>
+      toRunView(
+        run,
+        renditions.filter((r) => r.runId === run.id),
+        now,
+      );
+    return { runs: runs.map(viewOf) };
   }
 
   async get(userId: string, runId: string): Promise<PipelineRunView> {

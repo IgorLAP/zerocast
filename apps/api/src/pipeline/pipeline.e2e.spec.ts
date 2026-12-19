@@ -88,6 +88,7 @@ describe('pipeline de conversão', () => {
   const getRun = (id: string, cookie: string) =>
     http().get(`/pipeline/runs/${id}`).set('Cookie', cookie);
   const getCurrent = (cookie: string) => http().get('/pipeline/runs/current').set('Cookie', cookie);
+  const listRuns = (cookie: string) => http().get('/pipeline/runs').set('Cookie', cookie);
   const getStatus = (cookie: string) => http().get('/pipeline/status').set('Cookie', cookie);
   /** Runs de outra conta, criados direto no banco (contam na cota diária). */
   let seeded = 0;
@@ -107,6 +108,7 @@ describe('pipeline de conversão', () => {
   it('visitante → 401 nas rotas de sessão', async () => {
     expect((await createRun()).status).toBe(401);
     expect((await http().get('/pipeline/runs/current')).status).toBe(401);
+    expect((await http().get('/pipeline/runs')).status).toBe(401);
     expect((await http().get('/pipeline/runs/00000000-0000-0000-0000-000000000000')).status).toBe(
       401,
     );
@@ -320,6 +322,84 @@ describe('pipeline de conversão', () => {
 
     await db.update(pipelineRuns).set({ status: 'failed', error: 'x' });
     expect((await getCurrent(cookie)).body).toMatchObject({ id: runId, status: 'failed' });
+  });
+
+  it('GET /pipeline/runs → runs da conta nas últimas 24 h, do mais novo ao mais antigo', async () => {
+    const { id: userId, cookie } = await createUser('a@x.co');
+    const empty = await listRuns(cookie);
+    expect(empty.status).toBe(200);
+    expect(empty.body).toEqual({ runs: [] });
+
+    const other = await createUser('b@x.co');
+    await createRun(other.cookie);
+    const [old, failed, ready] = await db
+      .insert(pipelineRuns)
+      .values([
+        {
+          userId,
+          clipSlug: CLIP,
+          status: 'ready' as const,
+          createdAt: new Date(Date.now() - 25 * HOUR),
+          readyAt: new Date(Date.now() - 25 * HOUR + 60_000),
+        },
+        {
+          userId,
+          clipSlug: OTHER_CLIP,
+          status: 'failed' as const,
+          error: 'x',
+          createdAt: new Date(Date.now() - 3 * HOUR),
+        },
+        {
+          userId,
+          clipSlug: CLIP,
+          status: 'ready' as const,
+          createdAt: new Date(Date.now() - 2 * HOUR),
+          readyAt: new Date(Date.now() - 2 * HOUR + 60_000),
+        },
+      ])
+      .returning({ id: pipelineRuns.id });
+    const { runId } = (await createRun(cookie, THIRD_CLIP)).body;
+
+    const res = await listRuns(cookie);
+    expect(res.status).toBe(200);
+    expect(res.body.runs.map((r: { id: string }) => r.id)).toEqual([runId, ready!.id, failed!.id]);
+    expect(res.body.runs.map((r: { id: string }) => r.id)).not.toContain(old!.id);
+    // Cada item no mesmo formato do raio-x.
+    for (const item of res.body.runs) {
+      expect(item).toEqual((await getRun(item.id, cookie)).body);
+    }
+    expect(res.body.runs[1]).toMatchObject({
+      status: 'ready',
+      masterUrlPath: `m/demo-${ready!.id}/master.m3u8`,
+      expired: false,
+    });
+  });
+
+  it('GET /pipeline/runs → no máximo 10 runs', async () => {
+    const { id: userId, cookie } = await createUser('a@x.co');
+    await db.insert(pipelineRuns).values(
+      Array.from({ length: 12 }, (_, i) => ({
+        userId,
+        clipSlug: CLIP,
+        status: 'failed' as const,
+        createdAt: new Date(Date.now() - (i + 1) * 60_000),
+      })),
+    );
+    expect((await listRuns(cookie)).body.runs).toHaveLength(10);
+  });
+
+  it('GET /pipeline/runs vence renditions paradas antes de listar', async () => {
+    const { cookie } = await createUser('a@x.co');
+    const { runId } = (await createRun(cookie)).body;
+    await db
+      .update(pipelineRuns)
+      .set({ createdAt: new Date(Date.now() - 16 * 60_000) })
+      .where(eq(pipelineRuns.id, runId));
+    const [item] = (await listRuns(cookie)).body.runs;
+    for (const r of item.renditions) {
+      expect(r).toMatchObject({ status: 'failed', error: 'tempo esgotado' });
+    }
+    expect(worker.calls).toContainEqual({ action: 'assemble', runId });
   });
 
   it('GET /pipeline/status → público, dailyRemaining correto', async () => {
