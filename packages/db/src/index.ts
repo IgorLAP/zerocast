@@ -7,8 +7,10 @@ export {
   claimAssembly,
   completeRun,
   failActiveRuns,
+  failRun,
   finishRendition,
   markStaleRenditions,
   startRendition,
 } from './pipeline.js';
 export type { RenditionResult } from './pipeline.js';
+export { loadSecretsFromSsm } from './ssm.js';

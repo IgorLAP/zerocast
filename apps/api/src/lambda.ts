@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { configure } from '@codegenie/serverless-express';
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2, Context } from 'aws-lambda';
+import { loadSecretsFromSsm } from '@zerocast/db';
 import { loadEnv } from './config/env.js';
-import { loadSecretsFromSsm } from './config/ssm.js';
 import { createApp } from './create-app.js';
 
 // Sem callback: o runtime nodejs24.x recusa handlers com 3 parâmetros (estilo callback).

@@ -191,6 +191,17 @@ export async function completeRun(
 }
 
 /**
+ * Run ativo → `failed` com `error`: o worker usa quando a montagem do master falha depois de
+ * `claimAssembly`, que não se repete, para o run não ficar preso em `processing`.
+ */
+export async function failRun(db: Database, runId: string, error: string): Promise<void> {
+  await db
+    .update(pipelineRuns)
+    .set({ status: 'failed', error })
+    .where(and(eq(pipelineRuns.id, runId), inArray(pipelineRuns.status, ['queued', 'processing'])));
+}
+
+/**
  * Execução vencida: rendition `processing` há mais que `workerTimeoutS + 60 s`, ou `queued` há
  * mais que 15 min (desde a criação do run), vira `failed` com "tempo esgotado". A leitura só
  * escolhe os candidatos: a escrita (`failStaleRendition`) confere o vencimento de novo no próprio

@@ -38,8 +38,9 @@ export function parseFfprobe(json: unknown): SourceInfo {
 
 const execFileAsync = promisify(execFile);
 
-export async function probe(inputPath: string): Promise<SourceInfo> {
-  const { stdout } = await execFileAsync('ffprobe', [
+/** Lê os metadados de `inputPath` com o `ffprobe` (do PATH, ou `ffprobePath`). */
+export async function probe(inputPath: string, ffprobePath = 'ffprobe'): Promise<SourceInfo> {
+  const { stdout } = await execFileAsync(ffprobePath, [
     '-v',
     'error',
     '-print_format',

@@ -6,9 +6,9 @@ import {
   buildMasterPlaylist,
   buildPosterArgs,
   buildRenditionArgs,
+  probe,
   selectLadder,
 } from '@zerocast/hls';
-import { probe } from './probe.js';
 import { normalizeVtt, srtToVtt } from './srt-to-vtt.js';
 import { parseSubsArg } from './subs-arg.js';
 

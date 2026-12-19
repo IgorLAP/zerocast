@@ -6,6 +6,7 @@ import {
   claimAssembly,
   completeRun,
   failActiveRuns,
+  failRun,
   failStaleRendition,
   finishRendition,
   markStaleRenditions,
@@ -204,6 +205,25 @@ describe('pipeline', () => {
         status: 'failed',
         error: 'pausada pela trava de custo',
       });
+    });
+  });
+
+  describe('failRun', () => {
+    it('falha um run ativo com o motivo', async () => {
+      const runId = await newRun();
+      await failRun(db, runId, 'Falha no envio do master: rede');
+      expect(await getRun(runId)).toMatchObject({
+        status: 'failed',
+        error: 'Falha no envio do master: rede',
+        readyAt: null,
+      });
+    });
+
+    it('não mexe num run que já terminou', async () => {
+      const runId = await newRun();
+      await completeRun(db, runId, 4, NOW);
+      await failRun(db, runId, 'tarde demais');
+      expect(await getRun(runId)).toMatchObject({ status: 'ready', error: null });
     });
   });
 

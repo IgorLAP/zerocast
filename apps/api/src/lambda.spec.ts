@@ -5,7 +5,10 @@ const createApp = vi.fn();
 const loadSecretsFromSsm = vi.fn();
 
 vi.mock('./create-app.js', () => ({ createApp }));
-vi.mock('./config/ssm.js', () => ({ loadSecretsFromSsm }));
+vi.mock('@zerocast/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@zerocast/db')>()),
+  loadSecretsFromSsm,
+}));
 
 function event(path = '/health'): APIGatewayProxyEventV2 {
   return {
