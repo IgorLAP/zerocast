@@ -6,6 +6,7 @@ import {
   claimAssembly,
   completeRun,
   failActiveRuns,
+  failStaleRendition,
   finishRendition,
   markStaleRenditions,
   startRendition,
@@ -247,6 +248,33 @@ describe('pipeline', () => {
       await startRendition(db, runId, '1080p', NOW);
       await expect(markStaleRenditions(db, NOW, WORKER_TIMEOUT_S)).resolves.toEqual([]);
       expect(await getRun(runId)).toMatchObject({ finishedCount: 3, doneCount: 0 });
+    });
+
+    it('não derruba a rendition reiniciada entre a escolha dos candidatos e a escrita', async () => {
+      const runId = await newRun(new Date(NOW.getTime() - 16 * 60_000));
+      const stale = new Date(NOW.getTime() - (WORKER_TIMEOUT_S + 61) * 1000);
+      await startRendition(db, runId, '1080p', stale);
+      // A varredura escolheu a 1080p como vencida; antes da escrita, a nova tentativa da Lambda
+      // a reinicia com startedAt novo.
+      await startRendition(db, runId, '1080p', NOW);
+
+      await expect(failStaleRendition(db, runId, '1080p', NOW, WORKER_TIMEOUT_S)).resolves.toEqual({
+        shouldAssemble: false,
+      });
+      expect(await getRendition(runId, '1080p')).toMatchObject({
+        status: 'processing',
+        attempts: 2,
+        error: null,
+      });
+      expect((await getRun(runId)).finishedCount).toBe(0);
+    });
+
+    it('não derruba a queued de um run recente', async () => {
+      const runId = await newRun(new Date(NOW.getTime() - 14 * 60_000));
+      await expect(failStaleRendition(db, runId, '360p', NOW, WORKER_TIMEOUT_S)).resolves.toEqual({
+        shouldAssemble: false,
+      });
+      expect((await getRendition(runId, '360p')).status).toBe('queued');
     });
   });
 

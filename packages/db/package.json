@@ -21,7 +21,34 @@
       "test": {
         "options": {
           "coverage": true
-        }
+        },
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/apps/api/src/db/migrations/**/*",
+          {
+            "fileset": "{projectRoot}/tsconfig.spec.json",
+            "dependencies": true
+          },
+          {
+            "json": "{workspaceRoot}/tsconfig.json",
+            "fields": [
+              "compilerOptions"
+            ]
+          },
+          {
+            "externalDependencies": [
+              "vitest"
+            ]
+          },
+          {
+            "env": "CI"
+          },
+          {
+            "dependentTasksOutputFiles": "**/*.js",
+            "transitive": true
+          }
+        ]
       }
     }
   },

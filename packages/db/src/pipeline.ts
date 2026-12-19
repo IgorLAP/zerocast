@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { pipelineRenditions, pipelineRuns } from './schema.js';
 
@@ -57,17 +57,59 @@ export async function startRendition(
  * rendition ainda não estava em estado final. `shouldAssemble` é true só para quem levou
  * `finishedCount` a 4 com o run ainda ativo. Run inexistente (conta excluída) resolve com false.
  */
-export async function finishRendition(
+export function finishRendition(
   db: Database,
   runId: string,
   name: string,
   result: RenditionResult,
   now: Date,
 ): Promise<{ shouldAssemble: boolean }> {
+  return recordResult(db, runId, name, result, now, sql`status IN ('queued', 'processing')`);
+}
+
+/**
+ * Como `finishRendition` com "tempo esgotado", mas só se a rendition ainda está vencida no
+ * momento da escrita: uma nova tentativa que a reiniciou depois da leitura dos candidatos
+ * (`startedAt` novo) não é derrubada. Exportada só para os testes; fora do `index.ts`.
+ */
+export function failStaleRendition(
+  db: Database,
+  runId: string,
+  name: string,
+  now: Date,
+  workerTimeoutS: number,
+): Promise<{ shouldAssemble: boolean }> {
+  const { processingCutoff, queuedCutoff } = staleCutoffs(now, workerTimeoutS);
+  return recordResult(
+    db,
+    runId,
+    name,
+    { status: 'failed', error: STALE_ERROR },
+    now,
+    sql`(
+      (status = 'processing' AND started_at < ${processingCutoff})
+      OR (status = 'queued' AND (SELECT created_at FROM run) < ${queuedCutoff})
+    )`,
+  );
+}
+
+/**
+ * Trava o run, grava a rendition se `renditionCondition` vale e conta na junção, num só comando.
+ * `renditionCondition` só pode aceitar estados não finais, senão a junção contaria duas vezes;
+ * dentro dela, `run` é a linha travada do run (`id`, `created_at`).
+ */
+async function recordResult(
+  db: Database,
+  runId: string,
+  name: string,
+  result: RenditionResult,
+  now: Date,
+  renditionCondition: SQL,
+): Promise<{ shouldAssemble: boolean }> {
   const done = result.status === 'done' ? result : null;
   const { rows } = await db.execute<{ finished_count: number; status: string }>(sql`
     WITH run AS (
-      SELECT id FROM pipeline_runs WHERE id = ${runId} FOR UPDATE
+      SELECT id, created_at FROM pipeline_runs WHERE id = ${runId} FOR UPDATE
     ), rendition AS (
       UPDATE pipeline_renditions
       SET status = ${result.status},
@@ -76,7 +118,7 @@ export async function finishRendition(
           output_bytes = ${done?.outputBytes ?? null},
           segment_count = ${done?.segmentCount ?? null},
           error = ${result.status === 'failed' ? result.error : null}
-      WHERE run_id = ${runId} AND name = ${name} AND status IN ('queued', 'processing')
+      WHERE run_id = ${runId} AND name = ${name} AND ${renditionCondition}
         AND EXISTS (SELECT 1 FROM run)
       RETURNING 1
     ), counted AS (
@@ -94,6 +136,13 @@ export async function finishRendition(
       row !== undefined &&
       row.finished_count === RENDITIONS_PER_RUN &&
       (row.status === 'queued' || row.status === 'processing'),
+  };
+}
+
+function staleCutoffs(now: Date, workerTimeoutS: number) {
+  return {
+    processingCutoff: new Date(now.getTime() - (workerTimeoutS + PROCESSING_GRACE_S) * 1000),
+    queuedCutoff: new Date(now.getTime() - QUEUED_TIMEOUT_MS),
   };
 }
 
@@ -143,16 +192,16 @@ export async function completeRun(
 
 /**
  * Execução vencida: rendition `processing` há mais que `workerTimeoutS + 60 s`, ou `queued` há
- * mais que 15 min (desde a criação do run), vira `failed` com "tempo esgotado". Passa por
- * `finishRendition` para contar na junção e devolve os runs cuja junção fechou.
+ * mais que 15 min (desde a criação do run), vira `failed` com "tempo esgotado". A leitura só
+ * escolhe os candidatos: a escrita (`failStaleRendition`) confere o vencimento de novo no próprio
+ * UPDATE e conta na junção. Devolve os runs cuja junção fechou.
  */
 export async function markStaleRenditions(
   db: Database,
   now: Date,
   workerTimeoutS: number,
 ): Promise<string[]> {
-  const processingCutoff = new Date(now.getTime() - (workerTimeoutS + PROCESSING_GRACE_S) * 1000);
-  const queuedCutoff = new Date(now.getTime() - QUEUED_TIMEOUT_MS);
+  const { processingCutoff, queuedCutoff } = staleCutoffs(now, workerTimeoutS);
   const stale = await db
     .select({ runId: pipelineRenditions.runId, name: pipelineRenditions.name })
     .from(pipelineRenditions)
@@ -168,13 +217,7 @@ export async function markStaleRenditions(
     );
   const toAssemble = new Set<string>();
   for (const { runId, name } of stale) {
-    const { shouldAssemble } = await finishRendition(
-      db,
-      runId,
-      name,
-      { status: 'failed', error: STALE_ERROR },
-      now,
-    );
+    const { shouldAssemble } = await failStaleRendition(db, runId, name, now, workerTimeoutS);
     if (shouldAssemble) toAssemble.add(runId);
   }
   return [...toAssemble];
