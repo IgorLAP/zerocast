@@ -102,3 +102,26 @@ export class FakeEncoder implements Encoder {
 }
 
 export const fakeProbe = async (): Promise<SourceInfo> => SOURCE;
+
+/**
+ * Envolve `db` para que a `n`-ésima chamada a `method` depois de `arm()` lance uma vez
+ * (queda do banco no meio do fluxo).
+ */
+export function flakyDatabase(db: Database, method: 'execute' | 'update', n = 1) {
+  let armed = false;
+  let calls = 0;
+  const flaky = new Proxy(db, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (prop !== method || typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        if (armed && ++calls === n) {
+          armed = false;
+          throw new Error('conexão com o banco perdida');
+        }
+        return value.apply(target, args);
+      };
+    },
+  });
+  return { db: flaky, arm: () => (armed = true) };
+}

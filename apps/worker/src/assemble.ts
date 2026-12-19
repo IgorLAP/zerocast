@@ -26,11 +26,11 @@ export async function assembleRun(
   const claim = await claimAssembly(deps.db, runId, deps.now());
   if (!claim) return;
   const renditions = LADDER.filter((r) => claim.doneRenditions.includes(r.name));
-  if (renditions.length === 0) {
-    await completeRun(deps.db, runId, 0, deps.now());
-    return;
-  }
   try {
+    if (renditions.length === 0) {
+      await completeRun(deps.db, runId, 0, deps.now());
+      return;
+    }
     const dimensions = source ?? (await readSource(deps, runId));
     const master = buildMasterPlaylist(
       renditions,

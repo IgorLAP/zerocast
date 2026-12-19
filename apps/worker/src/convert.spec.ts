@@ -9,6 +9,7 @@ import {
   FakeEncoder,
   fakeProbe,
   FakeStorage,
+  flakyDatabase,
   NAMES,
   NOW,
   newRun,
@@ -164,6 +165,31 @@ describe('convertRendition', () => {
     expect(storage.count('put')).toBe(1);
     expect(storage.ops.at(-1)).toMatchObject({ op: 'put' });
     expect((await getRun(runId)).status).toBe('ready');
+  });
+
+  it('queda do banco antes da montagem: a nova tentativa da Lambda monta o master', async () => {
+    const runId = await newRun(db);
+    for (const name of ['1080p', '720p', '480p'] as const) {
+      await convertRendition(deps, runId, name);
+    }
+    // Na 4ª: depois de converter, o finishRendition passa e o claimAssembly cai.
+    const flaky = flakyDatabase(db, 'execute', 2);
+    encoder.during = async () => {
+      flaky.arm();
+    };
+    const flakyDeps = { ...deps, db: flaky.db };
+    await expect(convertRendition(flakyDeps, runId, '360p')).rejects.toThrow(
+      'conexão com o banco perdida',
+    );
+    expect(await getRendition(runId, '360p')).toMatchObject({ status: 'done' });
+    expect(storage.count('put')).toBe(0);
+
+    encoder.during = undefined;
+    await convertRendition(deps, runId, '360p');
+    expect(storage.ops.at(-1)).toMatchObject({ op: 'put', key: `m/demo-${runId}/master.m3u8` });
+    expect(storage.count('put')).toBe(1);
+    expect(encoder.calls.filter((c) => c.name === '360p')).toHaveLength(1);
+    expect(await getRun(runId)).toMatchObject({ status: 'ready', doneCount: 4 });
   });
 
   it('run falhado pela trava no meio da conversão → nada é montado', async () => {

@@ -13,8 +13,8 @@ export interface ConvertDeps extends AssembleDeps {
 
 /**
  * Converte uma qualidade do run: baixa a fonte, roda o FFmpeg, envia para
- * `demo/runs/{runId}/{rendition}/` e grava o resultado. Run inativo ou rendition já final: não faz
- * nada. Erro em qualquer etapa vira `failed` com o motivo (sem lançar, para a Lambda não repetir);
+ * `demo/runs/{runId}/{rendition}/` e grava o resultado. Run inativo: não faz nada; rendition já
+ * final: só tenta a montagem (idempotente), que uma queda anterior pode ter deixado para trás. Erro em qualquer etapa vira `failed` com o motivo (sem lançar, para a Lambda não repetir);
  * o diretório temporário sempre é apagado. Quem fecha a junção monta o master.
  */
 export async function convertRendition(
@@ -22,7 +22,14 @@ export async function convertRendition(
   runId: string,
   name: RenditionName,
 ): Promise<void> {
-  if ((await startRendition(deps.db, runId, name, deps.now())) !== 'started') return;
+  const state = await startRendition(deps.db, runId, name, deps.now());
+  if (state === 'run_not_active') return;
+  if (state === 'already_final') {
+    // Nova tentativa depois de uma queda entre a conclusão e a montagem: a junção pode ter
+    // fechado sem master. `claimAssembly` só segue se for o caso, e uma vez só.
+    await assembleRun(deps, runId);
+    return;
+  }
 
   const startedAt = deps.now().getTime();
   const workDir = await mkdtemp(join(deps.tmpDir, 'zerocast-'));

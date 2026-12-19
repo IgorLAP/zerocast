@@ -12,7 +12,16 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type pg from 'pg';
-import { clock, fakeProbe, FakeStorage, NAMES, NOW, newRun, testDatabase } from '../test/fakes.js';
+import {
+  clock,
+  fakeProbe,
+  FakeStorage,
+  flakyDatabase,
+  NAMES,
+  NOW,
+  newRun,
+  testDatabase,
+} from '../test/fakes.js';
 import { resetDb } from '../test/setup-db.js';
 import { assembleRun, type AssembleDeps } from './assemble.js';
 
@@ -93,6 +102,17 @@ describe('assembleRun', () => {
     expect(await getRun(runId)).toMatchObject({
       status: 'failed',
       error: 'nenhuma qualidade foi convertida',
+    });
+  });
+
+  it('0 done e queda do banco ao fechar o run → run failed com o motivo, sem ficar preso', async () => {
+    const runId = await finishedRun([...NAMES]);
+    const flaky = flakyDatabase(db, 'update');
+    flaky.arm();
+    await expect(assembleRun({ ...deps, db: flaky.db }, runId)).resolves.toBeUndefined();
+    expect(await getRun(runId)).toMatchObject({
+      status: 'failed',
+      error: 'conexão com o banco perdida',
     });
   });
 
