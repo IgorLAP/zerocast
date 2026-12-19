@@ -34,9 +34,46 @@ describe('loadEnv', () => {
 
   it('exige ORIGIN_SECRET em produção', () => {
     expect(() => loadEnv({ ...minimal, NODE_ENV: 'production' })).toThrow(/ORIGIN_SECRET/);
-    expect(loadEnv({ ...minimal, NODE_ENV: 'production', ORIGIN_SECRET: 'x' }).originSecret).toBe(
-      'x',
-    );
+    const prod = { ...minimal, NODE_ENV: 'production', WORKER_FUNCTION_NAME: 'w' };
+    expect(loadEnv({ ...prod, ORIGIN_SECRET: 'x' }).originSecret).toBe('x');
+  });
+
+  it('worker: padrões fora de produção', () => {
+    const env = loadEnv(minimal);
+    expect(env.workerInvoker).toBe('fake');
+    expect(env.workerFunctionName).toBeUndefined();
+    expect(env.workerTimeoutS).toBe(300);
+    expect(env.workerReservedConcurrency).toBe(8);
+    expect(env.fakeWorkerAutocomplete).toBe(false);
+  });
+
+  it('worker: valores explícitos', () => {
+    const env = loadEnv({
+      ...minimal,
+      WORKER_INVOKER: 'aws',
+      WORKER_FUNCTION_NAME: 'zerocast-worker',
+      WORKER_TIMEOUT_S: '600',
+      WORKER_RESERVED_CONCURRENCY: '4',
+      FAKE_WORKER_AUTOCOMPLETE: 'true',
+    });
+    expect(env).toMatchObject({
+      workerInvoker: 'aws',
+      workerFunctionName: 'zerocast-worker',
+      workerTimeoutS: 600,
+      workerReservedConcurrency: 4,
+      fakeWorkerAutocomplete: true,
+    });
+  });
+
+  it('worker: em produção usa aws e exige WORKER_FUNCTION_NAME', () => {
+    const prod = { ...minimal, NODE_ENV: 'production', ORIGIN_SECRET: 'x' };
+    expect(() => loadEnv(prod)).toThrow(/WORKER_FUNCTION_NAME/);
+    const env = loadEnv({ ...prod, WORKER_FUNCTION_NAME: 'zerocast-worker' });
+    expect(env.workerInvoker).toBe('aws');
+  });
+
+  it('worker: WORKER_INVOKER=aws exige WORKER_FUNCTION_NAME', () => {
+    expect(() => loadEnv({ ...minimal, WORKER_INVOKER: 'aws' })).toThrow(/WORKER_FUNCTION_NAME/);
   });
 
   it('remove barras finais das origens', () => {

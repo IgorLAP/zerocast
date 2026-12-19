@@ -26,7 +26,7 @@ const BY_STATUS: Record<number, { code: ApiErrorCode; message: string }> = {
   429: { code: 'rate_limited', message: 'Muitas tentativas. Aguarde um pouco e tente de novo.' },
 };
 
-function isCoded(body: unknown): body is { code: ApiErrorCode; message: string } {
+function isCoded(body: unknown): body is { code: ApiErrorCode; message: string; runId?: unknown } {
   return (
     typeof body === 'object' &&
     body !== null &&
@@ -60,7 +60,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
       const body = exception.getResponse();
-      if (isCoded(body)) return { statusCode, code: body.code, message: body.message };
+      if (isCoded(body)) {
+        const error: ApiError = { statusCode, code: body.code, message: body.message };
+        if (typeof body.runId === 'string') error.runId = body.runId;
+        return error;
+      }
       return fromStatus(statusCode);
     }
     // Erros do body-parser/http-errors chegam com `status`/`statusCode` 4xx.

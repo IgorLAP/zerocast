@@ -8,6 +8,7 @@ import { DbModule } from './db/db.module.js';
 import { FilmsModule } from './films/films.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MeModule } from './me/me.module.js';
+import { PipelineModule } from './pipeline/pipeline.module.js';
 
 @Module({})
 export class AppModule {
@@ -15,7 +16,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule, AuthModule, FilmsModule, MeModule],
+      imports: [DbModule, AuthModule, FilmsModule, MeModule, PipelineModule],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },
