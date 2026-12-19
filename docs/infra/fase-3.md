@@ -25,7 +25,7 @@ Resumo do estado:
 | 3. Parâmetros SSM em `/zerocast/worker/` e `/zerocast/guard/` | Igor | feito em 2026-12-19 |
 | 4. Layer do FFmpeg (zip) | Igor | feito em 2026-12-19 (7.0.2, `md5sum` OK, 51.062.405 bytes) |
 | 5. Clipes de demonstração (`media:clip`) | Igor | feito em 2026-12-19 |
-| 6. Build, `terraform plan/apply` e conferência no console | Igor | pendente |
+| 6. Build, `terraform plan/apply` e conferência no console | Igor | feito em 2026-12-19 (19 criados, 2 alterados, 0 destruídos) |
 | 7. Merge e deploy | Igor | pendente |
 | 8. Verificação em produção | Igor | pendente |
 | 9. GB-s medido por run | Igor | pendente |
