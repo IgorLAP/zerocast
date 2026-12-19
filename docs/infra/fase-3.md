@@ -20,10 +20,10 @@ Resumo do estado:
 
 | Passo | Quem | Estado |
 |---|---|---|
-| 1. Cota de concorrência da Lambda (≥ 24) | Igor | pendente |
-| 2. Cloudflare (regras atuais do bucket, token do Terraform, token R2 do worker, token de análise) | Igor | pendente |
-| 3. Parâmetros SSM em `/zerocast/worker/` e `/zerocast/guard/` | Igor | pendente |
-| 4. Layer do FFmpeg (zip) | Igor | pendente |
+| 1. Cota de concorrência da Lambda (≥ 24) | Igor | feito em 2026-12-19 (cota 1000) |
+| 2. Cloudflare (regras atuais do bucket, token do Terraform, token R2 do worker, token de análise) | Igor | feito em 2026-12-19 |
+| 3. Parâmetros SSM em `/zerocast/worker/` e `/zerocast/guard/` | Igor | feito em 2026-12-19 |
+| 4. Layer do FFmpeg (zip) | Igor | feito em 2026-12-19 (7.0.2, `md5sum` OK, 51.062.405 bytes) |
 | 5. Clipes de demonstração (`media:clip`) | Igor | pendente |
 | 6. Build, `terraform plan/apply` e conferência no console | Igor | pendente |
 | 7. Merge e deploy | Igor | pendente |
@@ -165,7 +165,7 @@ Para trocar um valor depois, repita o `put-parameter` com `--overwrite` (a `DATA
 
 O worker roda `ffmpeg` e `ffprobe` de `/opt/bin/`, que vêm de uma Lambda layer (zip). Os dois binários são obrigatórios.
 
-**Origem e licença:** build estático para Linux arm64 de John Van Sickle (https://johnvansickle.com/ffmpeg/), **fixado no FFmpeg 7.0.2**: `https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz`. A URL `https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz` aponta sempre para a release mais nova e muda sem aviso; use-a só para atualizar de propósito (veja o tamanho abaixo). Como inclui `libx264`, o build é licenciado sob a **GPLv3** (o `GPLv3.txt` vem no pacote). A layer só roda na conta da AWS do projeto e não é redistribuída; o código do zerocast não é ligado ao FFmpeg, só o executa como processo. Os builds `linuxarm64-gpl` de BtbN (https://github.com/BtbN/FFmpeg-Builds/releases) **não** servem como substitutos: são maiores e não cabem numa layer de upload direto.
+**Origem e licença:** build estático para Linux arm64 de John Van Sickle (https://johnvansickle.com/ffmpeg/), **fixado no FFmpeg 7.0.2**. Enquanto a 7.0.2 for a release atual do site (era em dezembro de 2026), ela só existe em `https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz`, uma URL que aponta sempre para a release mais nova e muda sem aviso; quando sair uma versão nova, a 7.0.2 passa para `https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz`. Por isso o roteiro abaixo baixa da URL atual e **confere que a pasta extraída é `ffmpeg-7.0.2-arm64-static`**; se for outra versão, troque para a URL de `old-releases/` (veja o tamanho abaixo). Como inclui `libx264`, o build é licenciado sob a **GPLv3** (o `GPLv3.txt` vem no pacote). A layer só roda na conta da AWS do projeto e não é redistribuída; o código do zerocast não é ligado ao FFmpeg, só o executa como processo. Os builds `linuxarm64-gpl` de BtbN (https://github.com/BtbN/FFmpeg-Builds/releases) **não** servem como substitutos: são maiores e não cabem numa layer de upload direto.
 
 **Limite de tamanho:** a Lambda aceita zip de layer de até **50 MiB (52.428.800 bytes)** enviado direto (o Terraform manda o zip no próprio `PublishLayerVersion`, sem S3), e até **250 MB descompactado**. O zip do 7.0.2 tem **48,7 MiB (51.062.405 bytes)** e ~97,4 MiB descompactado: cabe, com folga de só 2,6%. Uma versão mais nova costuma crescer, por isso o guia fixa a 7.0.2 e o roteiro abaixo confere o tamanho antes de qualquer `apply`.
 
@@ -175,11 +175,13 @@ No Git Bash, numa pasta **fora do repositório**:
 
 ```bash
 mkdir -p ~/zerocast-ffmpeg-layer && cd ~/zerocast-ffmpeg-layer
-curl -fLO https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz
-curl -fLO https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz.md5
-md5sum -c ffmpeg-7.0.2-arm64-static.tar.xz.md5            # esperado: OK
-tar -xJf ffmpeg-7.0.2-arm64-static.tar.xz
-SRC=$(ls -d ffmpeg-*-arm64-static) && echo "$SRC"
+curl -fLO https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz
+curl -fLO https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz.md5
+md5sum -c ffmpeg-release-arm64-static.tar.xz.md5          # esperado: OK
+tar -xJf ffmpeg-release-arm64-static.tar.xz
+SRC=$(ls -d ffmpeg-*-arm64-static) && echo "$SRC"          # esperado: ffmpeg-7.0.2-arm64-static
+# Se não for 7.0.2: apague a pasta e repita as linhas acima com
+# https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz (e o .md5, se publicado lá).
 
 python - "$SRC" ffmpeg-layer-arm64.zip <<'EOF'
 import os, sys, zipfile
