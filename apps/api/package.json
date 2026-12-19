@@ -29,8 +29,11 @@
     }
   },
   "dependencies": {
+    "@aws-sdk/client-lambda": "3.1188.0",
     "@zerocast/catalog": "workspace:*",
     "@zerocast/contracts": "workspace:*",
+    "@zerocast/db": "workspace:*",
+    "@zerocast/hls": "workspace:*",
     "hash-wasm": "4.13.0"
   }
 }

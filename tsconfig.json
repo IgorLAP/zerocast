@@ -10,10 +10,19 @@
       "path": "./packages/catalog"
     },
     {
+      "path": "./packages/hls"
+    },
+    {
+      "path": "./packages/db"
+    },
+    {
       "path": "./tools/media"
     },
     {
       "path": "./apps/api"
+    },
+    {
+      "path": "./apps/worker"
     }
   ],
   "compilerOptions": {}

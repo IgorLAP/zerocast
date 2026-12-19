@@ -11,6 +11,10 @@ export function testEnv(overrides: Partial<Env> = {}): Env {
     cookieSecure: false,
     mailer: 'log',
     mailFrom: 'zerocast <no-reply@zerocast.dev>',
+    workerInvoker: 'fake',
+    workerTimeoutS: 300,
+    workerReservedConcurrency: 8,
+    fakeWorkerAutocomplete: false,
     ...overrides,
   };
 }

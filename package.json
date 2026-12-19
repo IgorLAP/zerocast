@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "media:encode": "tsx tools/media/src/encode.ts",
-    "media:upload": "tsx tools/media/src/upload.ts"
+    "media:upload": "tsx tools/media/src/upload.ts",
+    "media:clip": "tsx tools/media/src/clip.ts"
   },
   "engines": {
     "node": ">=24 <25"

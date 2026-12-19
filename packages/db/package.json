@@ -1,0 +1,61 @@
+{
+  "name": "@zerocast/db",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "@zerocast/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "nx": {
+    "name": "db",
+    "targets": {
+      "test": {
+        "options": {
+          "coverage": true
+        },
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/apps/api/src/db/migrations/**/*",
+          {
+            "fileset": "{projectRoot}/tsconfig.spec.json",
+            "dependencies": true
+          },
+          {
+            "json": "{workspaceRoot}/tsconfig.json",
+            "fields": [
+              "compilerOptions"
+            ]
+          },
+          {
+            "externalDependencies": [
+              "vitest"
+            ]
+          },
+          {
+            "env": "CI"
+          },
+          {
+            "dependentTasksOutputFiles": "**/*.js",
+            "transitive": true
+          }
+        ]
+      }
+    }
+  },
+  "dependencies": {
+    "@aws-sdk/client-ssm": "3.1188.0",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "tslib": "2.8.1"
+  }
+}

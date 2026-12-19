@@ -1,6 +1,7 @@
 'use client';
 
 import type { Me } from '@zerocast/contracts';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { apiFetch } from '../../lib/api/client';
@@ -94,7 +95,9 @@ export function AccountPage() {
           {resendError}
         </p>
       )}
-      <p className="muted">A demonstração do pipeline de conversão chega em breve.</p>
+      <p>
+        <Link href="/pipeline">Ver o pipeline em ação</Link>
+      </p>
 
       <h2>Excluir minha conta</h2>
       {deleting ? (

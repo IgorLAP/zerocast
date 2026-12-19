@@ -2,9 +2,10 @@ import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { collectFiles } from './collect-files.js';
-import { headersFor } from './object-headers.js';
+import { headersFor } from '@zerocast/hls';
+import { createR2Client } from './r2-client.js';
 
 const OUT_ROOT = resolve(import.meta.dirname, '..', 'out')
   .split(sep)
@@ -16,12 +17,6 @@ const RESERVED_PREFIX = 'users/';
 function fail(message: string): never {
   console.error(`Erro: ${message}`);
   process.exit(1);
-}
-
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) fail(`variável de ambiente ${name} não definida (veja tools/media/.env.example)`);
-  return value;
 }
 
 async function main(): Promise<void> {
@@ -85,15 +80,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const bucket = requireEnv('R2_BUCKET');
-  const client = new S3Client({
-    region: 'auto',
-    endpoint: `https://${requireEnv('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: requireEnv('R2_ACCESS_KEY_ID'),
-      secretAccessKey: requireEnv('R2_SECRET_ACCESS_KEY'),
-    },
-  });
+  const { client, bucket } = createR2Client();
 
   for (const { key, filePath } of files) {
     const { contentType, cacheControl } = headersFor(key);

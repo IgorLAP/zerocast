@@ -47,14 +47,13 @@ describe('AccountPage', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Sem rede.');
   });
 
-  it('mostra e-mail, confirmação e aviso da demonstração', async () => {
+  it('mostra e-mail, confirmação e o link da demonstração', async () => {
     mock.apiFetch.mockResolvedValue(me);
     render(<AccountPage />);
     expect(await screen.findByText('ana@example.com')).toBeTruthy();
     expect(screen.getByText('E-mail confirmado')).toBeTruthy();
-    expect(
-      screen.getByText('A demonstração do pipeline de conversão chega em breve.'),
-    ).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Ver o pipeline em ação' });
+    expect(link.getAttribute('href')).toBe('/pipeline');
     expect(screen.queryByRole('button', { name: 'Reenviar e-mail de confirmação' })).toBeNull();
   });
 

@@ -2,10 +2,13 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildPosterArgs, buildRenditionArgs } from './ffmpeg-args.js';
-import { selectLadder } from './ladder.js';
-import { buildMasterPlaylist } from './master-playlist.js';
-import { probe } from './probe.js';
+import {
+  buildMasterPlaylist,
+  buildPosterArgs,
+  buildRenditionArgs,
+  probe,
+  selectLadder,
+} from '@zerocast/hls';
 import { normalizeVtt, srtToVtt } from './srt-to-vtt.js';
 import { parseSubsArg } from './subs-arg.js';
 
@@ -67,7 +70,10 @@ async function main(): Promise<void> {
 
   const masterFile = `${OUT_ROOT}/m/${slug}/master.m3u8`;
   mkdirSync(dirname(masterFile), { recursive: true });
-  writeFileSync(masterFile, buildMasterPlaylist(slug, renditions, source));
+  writeFileSync(
+    masterFile,
+    buildMasterPlaylist(renditions, source, (r) => `../../catalog/${slug}/${r.name}/index.m3u8`),
+  );
 
   runFfmpeg(
     buildPosterArgs(input, `${catalogDir}/poster.jpg`, source.durationSeconds * 0.1),

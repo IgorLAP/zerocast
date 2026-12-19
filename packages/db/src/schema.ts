@@ -1,6 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
+  check,
+  doublePrecision,
   index,
   integer,
   pgEnum,
@@ -118,4 +121,84 @@ export const rateLimits = pgTable(
     count: integer('count').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);
+
+export const pipelineRunStatusEnum = pgEnum('pipeline_run_status', [
+  'queued',
+  'processing',
+  'ready',
+  'failed',
+]);
+export const pipelineRenditionStatusEnum = pgEnum('pipeline_rendition_status', [
+  'queued',
+  'processing',
+  'done',
+  'failed',
+]);
+
+/**
+ * Uma execução do pipeline de conversão. `finishedCount`/`doneCount` são a junção das 4
+ * renditions (incrementados atomicamente por `finishRendition`); `masterAssembledAt` garante
+ * que só um worker monta o master.
+ */
+export const pipelineRuns = pgTable(
+  'pipeline_runs',
+  {
+    id: id(),
+    userId: userRef(),
+    clipSlug: text('clip_slug').notNull(),
+    status: pipelineRunStatusEnum('status').notNull().default('queued'),
+    error: text('error'),
+    createdAt: createdAt(),
+    readyAt: timestamptz('ready_at'),
+    finishedCount: integer('finished_count').notNull().default(0),
+    doneCount: integer('done_count').notNull().default(0),
+    masterAssembledAt: timestamptz('master_assembled_at'),
+  },
+  (t) => [
+    index('pipeline_runs_user_id_status_idx').on(t.userId, t.status),
+    index('pipeline_runs_created_at_idx').on(t.createdAt),
+  ],
+);
+
+export const pipelineRenditions = pgTable(
+  'pipeline_renditions',
+  {
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => pipelineRuns.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    status: pipelineRenditionStatusEnum('status').notNull().default('queued'),
+    startedAt: timestamptz('started_at'),
+    finishedAt: timestamptz('finished_at'),
+    durationMs: integer('duration_ms'),
+    outputBytes: bigint('output_bytes', { mode: 'number' }),
+    segmentCount: integer('segment_count'),
+    error: text('error'),
+    attempts: integer('attempts').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.name] })],
+);
+
+export const usageSnapshots = pgTable('usage_snapshots', {
+  id: id(),
+  takenAt: timestamptz('taken_at').notNull().defaultNow(),
+  metric: text('metric').notNull(),
+  value: doublePrecision('value').notNull(),
+  limit: doublePrecision('limit').notNull(),
+  source: text('source', { enum: ['aws', 'cloudflare'] }).notNull(),
+});
+
+/** Trava de custo: linha única (`id = 1`), inserida pela migração. */
+export const costLock = pgTable(
+  'cost_lock',
+  {
+    id: integer('id').primaryKey().default(1),
+    locked: boolean('locked').notNull().default(false),
+    reason: text('reason'),
+    lockedAt: timestamptz('locked_at'),
+    releasedAt: timestamptz('released_at'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  },
+  (t) => [check('cost_lock_single_row', sql`${t.id} = 1`)],
 );

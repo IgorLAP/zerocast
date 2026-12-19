@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { rateLimits } from '@zerocast/db';
 import { lt, sql } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
-import { rateLimits } from '../db/schema.js';
 import { hashToken } from './tokens.js';
 
 /** Maior janela em uso (1 h): linhas com `window_start` mais antigas já venceram. */

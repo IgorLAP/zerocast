@@ -1,10 +1,10 @@
 import { listFilms } from '@zerocast/catalog';
+import { users } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../auth/password.js';
 import { upsertFilm } from '../films/films.repository.js';
 import { createDatabase, type Database } from './create-database.js';
-import { users } from './schema.js';
 
 export interface SeedOptions {
   adminEmail?: string;

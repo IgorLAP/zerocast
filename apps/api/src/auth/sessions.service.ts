@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Role } from '@zerocast/contracts';
+import { sessions, users } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
-import { sessions, users } from '../db/schema.js';
 import { generateToken, hashToken } from './tokens.js';
 
 export interface SessionUser {

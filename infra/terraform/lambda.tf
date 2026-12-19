@@ -37,6 +37,21 @@ resource "aws_iam_role_policy" "api_logs" {
   policy = data.aws_iam_policy_document.api_logs.json
 }
 
+# A API dispara as conversões (invocação assíncrona) e libera a trava de custo à mão,
+# devolvendo a concorrência reservada do worker. Só no worker.
+data "aws_iam_policy_document" "api_worker" {
+  statement {
+    actions   = ["lambda:InvokeFunction", "lambda:PutFunctionConcurrency"]
+    resources = [aws_lambda_function.worker.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "api_worker" {
+  name   = "worker-control"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api_worker.json
+}
+
 resource "aws_lambda_function" "api" {
   function_name = local.lambda_name
   role          = aws_iam_role.api.arn
@@ -61,6 +76,11 @@ resource "aws_lambda_function" "api" {
       MAILER        = "resend"
       MAIL_FROM     = "zerocast <no-reply@${local.domain}>"
       SSM_PREFIX    = local.ssm_prefix
+
+      WORKER_INVOKER              = "aws"
+      WORKER_FUNCTION_NAME        = aws_lambda_function.worker.function_name
+      WORKER_TIMEOUT_S            = tostring(local.worker_timeout_s)
+      WORKER_RESERVED_CONCURRENCY = tostring(var.worker_reserved_concurrency)
     }
   }
 
@@ -72,6 +92,7 @@ resource "aws_lambda_function" "api" {
     aws_cloudwatch_log_group.api,
     aws_iam_role_policy.api_logs,
     aws_iam_role_policy.api_ssm,
+    aws_iam_role_policy.api_worker,
   ]
 }
 

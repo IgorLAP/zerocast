@@ -14,6 +14,12 @@
   "exclude": ["src/**/*.spec.ts", "src/testing/**"],
   "references": [
     {
+      "path": "../../packages/hls/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/db/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/contracts/tsconfig.lib.json"
     },
     {

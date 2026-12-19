@@ -9,6 +9,8 @@ export interface Rendition {
   codecs: string;
 }
 
+export type RenditionName = Rendition['name'];
+
 export const AUDIO_KBPS = 128;
 
 const HIGH = 'avc1.640028,mp4a.40.2';

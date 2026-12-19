@@ -21,3 +21,16 @@ resend_dns_records = [
 
 # Pacote da API para o primeiro deploy (padrão já aponta para o build do Nx).
 # lambda_zip_path = "../../apps/api/dist/lambda/api.zip"
+
+# Fase 3. Account ID da Cloudflare (painel > R2 > Overview, Account ID).
+cloudflare_account_id = "<account_id_de_32_caracteres_hex>"
+
+# Zip da layer do FFmpeg para arm64, com bin/ffmpeg e bin/ffprobe na raiz (fora do git).
+ffmpeg_layer_zip_path = "<caminho>/ffmpeg-layer-arm64.zip"
+
+# Conversões simultâneas do worker (o padrão é 8).
+# worker_reserved_concurrency = 8
+
+# Pacotes do worker e da guard para o primeiro deploy (padrão já aponta para o build do Nx).
+# worker_zip_path = "../../apps/worker/dist/lambda/worker.zip"
+# guard_zip_path  = "../../apps/worker/dist/lambda/guard.zip"

@@ -1,0 +1,40 @@
+[
+  {
+    "$metadata": { "httpStatusCode": 200 },
+    "Functions": [
+      {
+        "FunctionName": "zerocast-worker",
+        "FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:zerocast-worker",
+        "Runtime": "nodejs24.x",
+        "MemorySize": 2048,
+        "Timeout": 300,
+        "Architectures": ["arm64"],
+        "PackageType": "Zip"
+      },
+      {
+        "FunctionName": "zerocast-api",
+        "FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:zerocast-api",
+        "Runtime": "nodejs24.x",
+        "MemorySize": 512,
+        "Timeout": 15,
+        "Architectures": ["arm64"],
+        "PackageType": "Zip"
+      }
+    ],
+    "NextMarker": "pagina-2"
+  },
+  {
+    "$metadata": { "httpStatusCode": 200 },
+    "Functions": [
+      {
+        "FunctionName": "outro-projeto",
+        "FunctionArn": "arn:aws:lambda:us-east-1:123456789012:function:outro-projeto",
+        "Runtime": "python3.13",
+        "MemorySize": 128,
+        "Timeout": 3,
+        "Architectures": ["x86_64"],
+        "PackageType": "Zip"
+      }
+    ]
+  }
+]

@@ -26,7 +26,7 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,7 +43,8 @@ jobs:
         env:
           CYPRESS_INSTALL_BINARY: 0
 
-      - run: pnpm nx build api
+      - name: Build da API, do worker e da guard
+        run: pnpm nx run-many -t build -p api worker
 
       - name: Migrações
         run: pnpm nx run api:db:migrate
@@ -69,5 +70,17 @@ jobs:
             --zip-file fileb://apps/api/dist/lambda/api.zip
           aws lambda wait function-updated --function-name zerocast-api
 
+      # Depois da API: o mesmo build do worker gera os dois pacotes.
+      - name: Publicar o código do worker e da guard
+        run: |
+          for fn in worker guard; do
+            aws lambda update-function-code \
+              --function-name "zerocast-$fn" \
+              --zip-file "fileb://apps/worker/dist/lambda/$fn.zip"
+            aws lambda wait function-updated --function-name "zerocast-$fn"
+          done
+
       - name: Fumaça (passa pelo CloudFront, SSM e banco)
-        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://api.zerocast.dev/films
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://api.zerocast.dev/films
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://api.zerocast.dev/pipeline/status

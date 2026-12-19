@@ -1,12 +1,12 @@
 import { BadRequestException, type INestApplication } from '@nestjs/common';
 import { listFilms } from '@zerocast/catalog';
 import type { Film } from '@zerocast/contracts';
+import { films } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { resetDb } from '../../test/setup-db.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
-import { films } from '../db/schema.js';
 import { seed } from '../db/seed.js';
 import { testEnv } from '../testing/test-env.js';
 import { FilmsRepository } from './films.repository.js';

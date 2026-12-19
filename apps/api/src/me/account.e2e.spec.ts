@@ -1,18 +1,18 @@
 import type { INestApplication } from '@nestjs/common';
 import type { Role } from '@zerocast/contracts';
-import request from 'supertest';
-import { resetDb } from '../../test/setup-db.js';
-import { hashPassword } from '../auth/password.js';
-import { SessionsService } from '../auth/sessions.service.js';
-import { createApp } from '../create-app.js';
-import { DB, type Database } from '../db/db.module.js';
 import {
   emailTokens,
   sessions as sessionsTable,
   users,
   watchProgress,
   watchlist,
-} from '../db/schema.js';
+} from '@zerocast/db';
+import request from 'supertest';
+import { resetDb } from '../../test/setup-db.js';
+import { hashPassword } from '../auth/password.js';
+import { SessionsService } from '../auth/sessions.service.js';
+import { createApp } from '../create-app.js';
+import { DB, type Database } from '../db/db.module.js';
 import { seed } from '../db/seed.js';
 import { testEnv } from '../testing/test-env.js';
 
