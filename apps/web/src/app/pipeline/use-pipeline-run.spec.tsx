@@ -18,6 +18,7 @@ function view(status: PipelineRunView['status']): PipelineRunView {
     renditions: [],
     masterUrlPath: null,
     expired: false,
+    assembling: false,
   };
 }
 
@@ -136,7 +137,7 @@ describe('usePipelineRun', () => {
     });
     expect(result.current.error).toBe('Fora do ar.');
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
+      await vi.advanceTimersByTimeAsync(3000);
     });
     expect(result.current).toMatchObject({ error: null, stopped: false });
     expect(result.current.run?.status).toBe('processing');
@@ -145,6 +146,76 @@ describe('usePipelineRun', () => {
     });
     expect(result.current.run?.status).toBe('ready');
     expect(fetchPipelineRun).toHaveBeenCalledTimes(4);
+  });
+
+  it('erros transitórios seguidos esperam em dobro a cada vez, até 30 s', async () => {
+    fetchPipelineRun.mockRejectedValue({ status: 502, code: 'internal', message: 'Fora do ar.' });
+    renderHook(() => usePipelineRun('r1'));
+    await flush();
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(1);
+    let calls = 1;
+    for (const delay of [1500, 3000, 6000, 12_000, 24_000, 30_000, 30_000]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delay - 1);
+      });
+      expect(fetchPipelineRun).toHaveBeenCalledTimes(calls);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      calls += 1;
+      expect(fetchPipelineRun).toHaveBeenCalledTimes(calls);
+    }
+  });
+
+  it('um sucesso no meio volta o intervalo para 1500 ms', async () => {
+    fetchPipelineRun
+      .mockRejectedValueOnce({ status: 502, code: 'internal', message: 'Fora do ar.' })
+      .mockRejectedValueOnce({ status: 502, code: 'internal', message: 'Fora do ar.' })
+      .mockResolvedValueOnce(view('processing'))
+      .mockRejectedValueOnce({ status: 502, code: 'internal', message: 'Fora do ar.' })
+      .mockResolvedValue(view('processing'));
+    renderHook(() => usePipelineRun('r1'));
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500 + 3000);
+    });
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(4);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(5);
+  });
+
+  it('desiste depois de ~10 min de erro contínuo e retoma com restart', async () => {
+    fetchPipelineRun.mockRejectedValue({ status: 502, code: 'internal', message: 'Fora do ar.' });
+    const { result } = renderHook(() => usePipelineRun('r1'));
+    await flush();
+    expect(result.current.retryable).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+    });
+    expect(result.current).toMatchObject({ stopped: false, retryable: false });
+    // As tentativas seguem a cada 30 s; a primeira depois dos 10 min desiste.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+    });
+    expect(result.current).toMatchObject({ error: 'Fora do ar.', stopped: true, retryable: true });
+    const calls = fetchPipelineRun.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(calls);
+
+    fetchPipelineRun.mockResolvedValue(view('ready'));
+    act(() => result.current.restart());
+    await flush();
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(calls + 1);
+    expect(result.current).toMatchObject({ error: null, stopped: false, retryable: false });
+    expect(result.current.run?.status).toBe('ready');
   });
 
   it('401 encerra o polling e sinaliza sessão expirada', async () => {

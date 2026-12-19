@@ -3,7 +3,7 @@
 import { demoClips } from '@zerocast/catalog';
 import type { Me, PipelineStatusView } from '@zerocast/contracts';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../lib/api/client';
 import {
   createPipelineRun,
@@ -11,6 +11,7 @@ import {
   fetchPipelineStatus,
 } from '../../lib/api/pipeline';
 import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
+import { mediaUrl } from '../../lib/media-url';
 import { hasSessionHint } from '../../lib/session-hint';
 import { RunXray, runLabel } from './run-xray';
 import { isActiveRun, usePipelineRun } from './use-pipeline-run';
@@ -42,6 +43,8 @@ export function PipelineDemo() {
   const [resending, setResending] = useState(false);
   const tracked = usePipelineRun(runId);
   const { run } = tracked;
+  // Run visto ainda ativo: ao chegar a um estado final, o status pode ter mudado (trava, cota).
+  const activeRunId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!hasSessionHint()) {
@@ -61,6 +64,19 @@ export function PipelineDemo() {
       },
     );
   }, []);
+
+  useEffect(() => {
+    if (!run) return;
+    if (isActiveRun(run)) {
+      activeRunId.current = run.id;
+      return;
+    }
+    if (activeRunId.current !== run.id) return;
+    activeRunId.current = null;
+    // Um run que falhou pela trava precisa do aviso de demonstração pausada. Se a consulta
+    // falhar, o status anterior continua valendo e um 423 no próximo POST corrige.
+    fetchPipelineStatus().then(setStatus, () => undefined);
+  }, [run]);
 
   async function convert(clipSlug: string) {
     setBusy(true);
@@ -158,24 +174,36 @@ export function PipelineDemo() {
     <div>
       {intro}
       {notice && <p className="notice">{notice}</p>}
-      <ul className="clip-list">
-        {demoClips.map((clip) => (
-          <li key={clip.slug}>
-            <span>{clip.title}</span>
-            <span className="muted">{clip.durationSeconds} s</span>
-            {canConvert && (
-              <button
-                type="button"
-                aria-label={`Converter ${clip.title}`}
-                disabled={busy || tracking}
-                onClick={() => convert(clip.slug)}
-              >
-                Converter
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {/* Com uma conversão ativa, a tela mostra a conversão em vez da escolha. */}
+      {!tracking && (
+        <ul className="clip-list">
+          {demoClips.map((clip) => (
+            <li key={clip.slug}>
+              {/* Decorativo: o título ao lado já identifica o clipe. */}
+              <img
+                className="clip-poster"
+                src={mediaUrl(clip.posterPath)}
+                alt=""
+                width={1280}
+                height={720}
+                loading="lazy"
+              />
+              <span>{clip.title}</span>
+              <span className="muted">{clip.durationSeconds} s</span>
+              {canConvert && (
+                <button
+                  type="button"
+                  aria-label={`Converter ${clip.title}`}
+                  disabled={busy}
+                  onClick={() => convert(clip.slug)}
+                >
+                  Converter
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {convertError && (
         <p role="alert" className="form-error">
           {convertError}
@@ -185,6 +213,11 @@ export function PipelineDemo() {
         <p role="alert" className="form-error">
           {tracked.error}
         </p>
+      )}
+      {tracked.retryable && (
+        <button type="button" onClick={tracked.restart}>
+          Tentar de novo
+        </button>
       )}
       {/* Sempre montada, para anunciar já o primeiro estado; só o estado geral, não cada consulta. */}
       <p role="status" aria-live="polite">

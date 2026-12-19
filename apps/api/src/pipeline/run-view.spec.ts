@@ -49,6 +49,7 @@ describe('toRunView', () => {
         rendition('360p', {
           status: 'done',
           startedAt: ago(45_000),
+          finishedAt: ago(30_000),
           durationMs: 12_000,
           outputBytes: 1234,
           segmentCount: 5,
@@ -63,12 +64,18 @@ describe('toRunView', () => {
       name: '360p',
       status: 'done',
       queuedMs: 15_000,
+      startedAt: ago(45_000).toISOString(),
+      finishedAt: ago(30_000).toISOString(),
       durationMs: 12_000,
       outputBytes: 1234,
       segmentCount: 5,
       error: null,
     });
-    expect(view.renditions[1]!.queuedMs).toBe(10_000);
+    expect(view.renditions[1]).toMatchObject({
+      queuedMs: 10_000,
+      startedAt: ago(50_000).toISOString(),
+      finishedAt: null,
+    });
     expect(view.renditions[2]).toMatchObject({ queuedMs: null, error: 'tempo esgotado' });
     expect(view).toMatchObject({
       id: 'run-1',
@@ -78,7 +85,20 @@ describe('toRunView', () => {
       readyAt: null,
       masterUrlPath: null,
       expired: false,
+      assembling: false,
     });
+  });
+
+  it('run ativo com o master reservado → montando', () => {
+    const view = toRunView(run({ masterAssembledAt: ago(1_000) }), [], NOW);
+    expect(view.assembling).toBe(true);
+  });
+
+  it('run final com o master montado → não está montando', () => {
+    for (const status of ['ready', 'failed'] as const) {
+      const view = toRunView(run({ status, masterAssembledAt: ago(1_000) }), [], NOW);
+      expect(view.assembling).toBe(false);
+    }
   });
 
   it('ready há menos de 24 h → masterUrlPath', () => {

@@ -36,12 +36,46 @@ function size(bytes: number | null): string {
   return `${decimal.format(bytes / 1_000_000)} MB`;
 }
 
-/** Estado geral do run em pt-BR ("Pronto (3 de 4 qualidades)" no pronto parcial). */
+/**
+ * Estado geral do run em pt-BR: na fila → convertendo → montando → pronto
+ * ("Pronto (3 de 4 qualidades)" no pronto parcial).
+ */
 export function runLabel(run: PipelineRunView): string {
   const total = run.renditions.length;
   const done = run.renditions.filter((r) => r.status === 'done').length;
+  if (run.assembling) return 'Montando';
   if (run.status === 'ready' && done < total) return `Pronto (${done} de ${total} qualidades)`;
   return RUN_LABELS[run.status];
+}
+
+/** Milissegundos desde a criação do run; `null` se o instante ainda não existe. */
+function sinceCreated(run: PipelineRunView, at: number | null): number | null {
+  return at === null ? null : at - Date.parse(run.createdAt);
+}
+
+/**
+ * Etapas do job (criado, primeira qualidade iniciada, última concluída, pronto), contadas da
+ * criação. A última concluída só aparece quando todas as qualidades terminaram.
+ */
+function timeline(run: PipelineRunView): { label: string; ms: number | null }[] {
+  const started = run.renditions.flatMap((r) => (r.startedAt ? [Date.parse(r.startedAt)] : []));
+  const finished = run.renditions.flatMap((r) => (r.finishedAt ? [Date.parse(r.finishedAt)] : []));
+  const allFinished = run.renditions.length > 0 && finished.length === run.renditions.length;
+  return [
+    { label: 'Criado', ms: 0 },
+    {
+      label: 'Primeira qualidade iniciada',
+      ms: sinceCreated(run, started.length > 0 ? Math.min(...started) : null),
+    },
+    {
+      label: 'Última qualidade concluída',
+      ms: sinceCreated(run, allFinished ? Math.max(...finished) : null),
+    },
+    {
+      label: 'Pronto',
+      ms: sinceCreated(run, run.status === 'ready' && run.readyAt ? Date.parse(run.readyAt) : null),
+    },
+  ];
 }
 
 /**
@@ -95,6 +129,11 @@ export function RunXray({ run }: { run: PipelineRunView }) {
           </tbody>
         </table>
       </div>
+      <ol className="xray-timeline" aria-label="Linha do tempo">
+        {timeline(run).map((step) => (
+          <li key={step.label}>{`${step.label}: ${seconds(step.ms)}`}</li>
+        ))}
+      </ol>
       {totalMs !== null && <p>Tempo total: {seconds(totalMs)}</p>}
       {run.status === 'ready' && run.expired && <p className="muted">{EXPIRED_NOTICE}</p>}
       {masterUrlPath && (

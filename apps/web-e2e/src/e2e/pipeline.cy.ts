@@ -27,9 +27,13 @@ describe('Demonstração do pipeline', () => {
     });
     cy.contains('E-mail confirmado!').should('be.visible');
 
-    // Estado inicial: 3 clipes com o botão Converter
+    // Estado inicial: 3 clipes, cada um com o pôster e o botão Converter
     cy.visit('/pipeline');
     cy.get('button[aria-label^="Converter "]').should('have.length', 3);
+    cy.get('.clip-list img')
+      .should('have.length', 3)
+      .first()
+      .should('have.attr', 'src', 'http://localhost:4400/catalog/big-buck-bunny/poster.jpg');
     cy.injectAxe();
     cy.checkA11y();
 
@@ -37,12 +41,19 @@ describe('Demonstração do pipeline', () => {
     cy.get('button[aria-label^="Converter "]').first().click();
 
     // O worker falso conclui as 4 qualidades com métricas sintéticas
-    cy.contains('[role=status]', 'Estado da conversão: Pronto', { timeout: 30000 }).should(
-      'exist',
-    );
+    cy.contains('[role=status]', 'Estado da conversão: Pronto', { timeout: 30000 }).should('exist');
     for (const quality of ['360p', '480p', '720p', '1080p']) {
       cy.contains('table th', quality).should('be.visible');
     }
+    // Linha do tempo do job, com todas as etapas preenchidas
+    cy.get('ol[aria-label="Linha do tempo"] li').should('have.length', 4);
+    for (const step of ['Criado', 'Primeira qualidade iniciada', 'Última qualidade concluída']) {
+      cy.contains('ol[aria-label="Linha do tempo"] li', step).should('not.contain', '—');
+    }
+    cy.contains('ol[aria-label="Linha do tempo"] li', /^Pronto: \d/).should('exist');
+    cy.contains('Tempo total:').should('exist');
+    // Run concluído: a escolha dos clipes volta
+    cy.get('button[aria-label^="Converter "]').should('have.length', 3);
     // A URL do master é sintética: basta o player existir, sem tocar
     cy.get('[data-testid=player]').should('exist');
     cy.checkA11y();

@@ -238,6 +238,7 @@ describe('pipeline de conversão', () => {
       readyAt: null,
       masterUrlPath: null,
       expired: false,
+      assembling: false,
     });
     expect(res.body.renditions.map((r: { name: string }) => r.name)).toEqual([
       '360p',
@@ -249,6 +250,8 @@ describe('pipeline de conversão', () => {
       name: '360p',
       status: 'queued',
       queuedMs: null,
+      startedAt: null,
+      finishedAt: null,
       durationMs: null,
       outputBytes: null,
       segmentCount: null,
@@ -353,13 +356,22 @@ describe('pipeline de conversão', () => {
       status: 'ready',
       masterUrlPath: `m/demo-${runId}/master.m3u8`,
       expired: false,
+      assembling: false,
     });
+    // Linha do tempo coerente: criado ≤ iniciada; concluída = iniciada + duração ≤ pronto.
+    const createdAt = Date.parse(res.body.createdAt);
+    const readyAt = Date.parse(res.body.readyAt);
     for (const r of res.body.renditions) {
       expect(r.status).toBe('done');
       expect(r.durationMs).toBeGreaterThan(0);
       expect(r.outputBytes).toBeGreaterThan(0);
       expect(r.segmentCount).toBeGreaterThan(0);
       expect(r.queuedMs).toBeGreaterThanOrEqual(0);
+      const startedAt = Date.parse(r.startedAt);
+      const finishedAt = Date.parse(r.finishedAt);
+      expect(startedAt).toBeGreaterThanOrEqual(createdAt);
+      expect(finishedAt - startedAt).toBe(r.durationMs);
+      expect(readyAt).toBeGreaterThanOrEqual(finishedAt);
     }
   });
 });

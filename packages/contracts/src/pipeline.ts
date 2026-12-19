@@ -21,6 +21,10 @@ export interface PipelineRenditionView {
   name: PipelineRenditionName;
   status: 'queued' | 'processing' | 'done' | 'failed';
   queuedMs: number | null;
+  /** Início da conversão (ISO); `null` enquanto na fila. */
+  startedAt: string | null;
+  /** Fim da conversão, concluída ou falha (ISO); `null` antes disso. */
+  finishedAt: string | null;
   durationMs: number | null;
   outputBytes: number | null;
   segmentCount: number | null;
@@ -39,6 +43,8 @@ export interface PipelineRunView {
   masterUrlPath: string | null;
   /** `true` quando o run está `ready` há mais de 24 h. */
   expired: boolean;
+  /** `true` com o run ainda ativo e o master já em montagem (etapa "montando"). */
+  assembling: boolean;
 }
 
 export interface PipelineStatusView {

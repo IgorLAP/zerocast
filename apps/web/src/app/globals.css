@@ -171,6 +171,12 @@ button.danger {
   gap: var(--zc-space-3);
 }
 
+.clip-poster {
+  width: 160px;
+  height: auto;
+  border-radius: var(--zc-radius);
+}
+
 .xray {
   margin-top: var(--zc-space-5);
 }
@@ -200,6 +206,11 @@ button.danger {
 
 .xray-reason {
   display: block;
+}
+
+.xray-timeline {
+  padding-left: var(--zc-space-5);
+  font-variant-numeric: tabular-nums;
 }
 
 .xray .player {

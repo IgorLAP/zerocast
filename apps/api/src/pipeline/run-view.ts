@@ -7,6 +7,8 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const renditionNamesMatch: Same<PipelineRenditionName, RenditionName> = true;
 void renditionNamesMatch;
 
+const ACTIVE_STATUSES: ReadonlySet<PipelineRunView['status']> = new Set(['queued', 'processing']);
+
 /** Tempo em que um run `ready` mantém o master disponível. */
 const READY_TTL_MS = 24 * 3_600_000;
 
@@ -44,6 +46,8 @@ export function toRunView(
       name: r.name as PipelineRenditionName,
       status: r.status,
       queuedMs: r.startedAt ? r.startedAt.getTime() - run.createdAt.getTime() : null,
+      startedAt: r.startedAt?.toISOString() ?? null,
+      finishedAt: r.finishedAt?.toISOString() ?? null,
       durationMs: r.durationMs,
       outputBytes: r.outputBytes,
       segmentCount: r.segmentCount,
@@ -51,5 +55,6 @@ export function toRunView(
     })),
     masterUrlPath: run.status === 'ready' && !expired ? masterPath(run.id) : null,
     expired,
+    assembling: run.masterAssembledAt !== null && ACTIVE_STATUSES.has(run.status),
   };
 }

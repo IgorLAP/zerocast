@@ -1,5 +1,5 @@
 import type { PipelineRunView } from '@zerocast/contracts';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({ apiFetch: vi.fn(), hasSessionHint: vi.fn() }));
@@ -30,6 +30,8 @@ function runView(id: string, status: PipelineRunView['status'] = 'processing'): 
         name: '360p',
         status: 'processing',
         queuedMs: 500,
+        startedAt: '2026-12-19T10:00:00.500Z',
+        finishedAt: null,
         durationMs: null,
         outputBytes: null,
         segmentCount: null,
@@ -38,6 +40,7 @@ function runView(id: string, status: PipelineRunView['status'] = 'processing'): 
     ],
     masterUrlPath: null,
     expired: false,
+    assembling: false,
   };
 }
 
@@ -78,8 +81,12 @@ describe('PipelineDemo', () => {
   beforeEach(() => {
     mock.apiFetch.mockReset();
     mock.hasSessionHint.mockReturnValue(true);
+    vi.stubEnv('NEXT_PUBLIC_MEDIA_BASE_URL', 'https://m.ex');
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+  });
 
   it('visitante vê a explicação e o link para entrar', async () => {
     mock.hasSessionHint.mockReturnValue(false);
@@ -135,6 +142,20 @@ describe('PipelineDemo', () => {
     }
   });
 
+  it('cada clipe mostra o pôster do filme', async () => {
+    serve({});
+    const { container } = render(<PipelineDemo />);
+    await screen.findByText('Sintel (clipe)');
+    const posters = [...container.querySelectorAll('.clip-list img')].map((img) =>
+      img.getAttribute('src'),
+    );
+    expect(posters).toEqual([
+      'https://m.ex/catalog/big-buck-bunny/poster.jpg',
+      'https://m.ex/catalog/sintel/poster.jpg',
+      'https://m.ex/catalog/tears-of-steel/poster.jpg',
+    ]);
+  });
+
   it('trava ativa mostra o aviso exato e nenhum botão', async () => {
     serve({ status: { locked: true, dailyRemaining: 5 } });
     render(<PipelineDemo />);
@@ -149,13 +170,63 @@ describe('PipelineDemo', () => {
     expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
   });
 
-  it('retoma o run atual ao abrir a página', async () => {
+  it('retoma o run atual ao abrir a página e mostra a conversão em vez da escolha', async () => {
     serve({ current: runView('r0'), runs: { r0: runView('r0') } });
     render(<PipelineDemo />);
     expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
     expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r0');
-    for (const button of screen.getAllByRole('button', { name: /^Converter/ })) {
-      expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('Big Buck Bunny (clipe)')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+  });
+
+  it('run concluído volta a mostrar a escolha dos clipes', async () => {
+    serve({ current: runView('r0', 'ready'), runs: { r0: runView('r0', 'ready') } });
+    render(<PipelineDemo />);
+    expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(3);
+  });
+
+  it('run que falha pela trava busca o status de novo e mostra o aviso de trava', async () => {
+    let status = { locked: false, dailyRemaining: 5 };
+    const runs: Record<string, unknown> = { r0: runView('r0') };
+    mock.apiFetch.mockImplementation((path: string) => {
+      if (path === '/me') return Promise.resolve(me);
+      if (path === '/pipeline/status') return Promise.resolve(status);
+      if (path === '/pipeline/runs/current') return Promise.resolve(runView('r0'));
+      return Promise.resolve(runs[path.replace('/pipeline/runs/', '')]);
+    });
+    render(<PipelineDemo />);
+    expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
+    expect(screen.queryByText(LOCK_NOTICE)).toBeNull();
+    status = { locked: true, dailyRemaining: 5 };
+    runs.r0 = { ...runView('r0', 'failed'), error: 'Demonstração pausada pela trava de custo.' };
+    expect(await screen.findByText(LOCK_NOTICE, {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+    expect(mock.apiFetch.mock.calls.filter(([p]) => p === '/pipeline/status')).toHaveLength(2);
+  });
+
+  it('acompanhamento que desistiu oferece "Tentar de novo"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      serve({
+        current: runView('r0'),
+        runs: { r0: { status: 503, code: 'internal', message: 'Fora do ar.' } },
+      });
+      render(<PipelineDemo />);
+      expect((await screen.findByRole('alert')).textContent).toBe('Fora do ar.');
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11 * 60_000);
+      });
+      const retry = screen.getByRole('button', { name: 'Tentar de novo' });
+      const before = mock.apiFetch.mock.calls.length;
+      serve({ current: runView('r0'), runs: { r0: runView('r0') } });
+      fireEvent.click(retry);
+      expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
+      expect(mock.apiFetch.mock.calls.length).toBeGreaterThan(before);
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

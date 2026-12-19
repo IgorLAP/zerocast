@@ -26,6 +26,8 @@ function rendition(
     name,
     status: 'done',
     queuedMs: 800,
+    startedAt: '2026-12-19T10:00:00.800Z',
+    finishedAt: '2026-12-19T10:00:13.100Z',
     durationMs: 12_300,
     outputBytes: 2_400_000,
     segmentCount: 8,
@@ -45,6 +47,7 @@ function run(over: Partial<PipelineRunView> = {}): PipelineRunView {
     renditions: NAMES.map((n) => rendition(n)),
     masterUrlPath: 'm/demo-r1/master.m3u8',
     expired: false,
+    assembling: false,
     ...over,
   };
 }
@@ -63,6 +66,12 @@ describe('runLabel', () => {
     ['failed', 'Falhou'],
   ] as const)('%s → %s', (status, label) => {
     expect(runLabel(run({ status }))).toBe(label);
+  });
+
+  it('convertendo com o master em montagem → Montando', () => {
+    expect(runLabel(run({ status: 'processing', readyAt: null, assembling: true }))).toBe(
+      'Montando',
+    );
   });
 
   it('pronto parcial conta as qualidades concluídas', () => {
@@ -209,6 +218,62 @@ describe('RunXray', () => {
       />,
     );
     expect(within(rowOf('360p')).getAllByText('—')).toHaveLength(4);
+  });
+
+  it('linha do tempo: criado, primeira iniciada, última concluída, pronto e tempo total', () => {
+    render(
+      <RunXray
+        run={run({
+          renditions: [
+            rendition('360p', { startedAt: '2026-12-19T10:00:01.200Z' }),
+            rendition('480p'),
+            rendition('720p'),
+            rendition('1080p', { finishedAt: '2026-12-19T10:00:40.000Z' }),
+          ],
+        })}
+      />,
+    );
+    const items = within(screen.getByRole('list', { name: 'Linha do tempo' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(items).toEqual([
+      'Criado: 0 s',
+      'Primeira qualidade iniciada: 0,8 s',
+      'Última qualidade concluída: 40 s',
+      'Pronto: 42,5 s',
+    ]);
+    expect(screen.getByText('Tempo total: 42,5 s')).toBeTruthy();
+  });
+
+  it('linha do tempo em andamento: etapas ainda não alcançadas ficam com travessão', () => {
+    render(
+      <RunXray
+        run={run({
+          status: 'processing',
+          readyAt: null,
+          masterUrlPath: null,
+          renditions: [
+            rendition('360p'),
+            rendition('480p', {
+              status: 'processing',
+              finishedAt: null,
+              durationMs: null,
+              outputBytes: null,
+              segmentCount: null,
+            }),
+          ],
+        })}
+      />,
+    );
+    const items = within(screen.getByRole('list', { name: 'Linha do tempo' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(items).toEqual([
+      'Criado: 0 s',
+      'Primeira qualidade iniciada: 0,8 s',
+      'Última qualidade concluída: —',
+      'Pronto: —',
+    ]);
   });
 
   it('tamanho abaixo de 1 MB aparece em KB', () => {
