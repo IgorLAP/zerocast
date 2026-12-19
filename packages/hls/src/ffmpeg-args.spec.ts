@@ -36,6 +36,16 @@ describe('buildRenditionArgs', () => {
   it('termina no index.m3u8 da qualidade', () => {
     expect(args.at(-1)).toBe('out/catalog/x/720p/index.m3u8');
   });
+
+  it('sem preset usa o padrão do x264 (não passa -preset)', () => {
+    expect(args).not.toContain('-preset');
+  });
+
+  it('com preset passa -preset logo depois do codec de vídeo', () => {
+    const fast = buildRenditionArgs('in.mp4', 'out', LADDER[1]!, 24, { preset: 'veryfast' });
+    const i = fast.indexOf('libx264');
+    expect(fast.slice(i + 1, i + 3)).toEqual(['-preset', 'veryfast']);
+  });
 });
 
 describe('buildPosterArgs', () => {

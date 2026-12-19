@@ -3,13 +3,22 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createEncoder } from './ffmpeg.js';
+import { createEncoder, workerFfmpegArgs } from './ffmpeg.js';
 
 const FFMPEG = process.env['FFMPEG_PATH'] ?? 'ffmpeg';
 const FFPROBE = process.env['FFPROBE_PATH'] ?? 'ffprobe';
 const available = (bin: string) => spawnSync(bin, ['-version'], { stdio: 'ignore' }).status === 0;
 const ffmpegAvailable = available(FFMPEG) && available(FFPROBE);
 const R360 = LADDER.find((r) => r.name === '360p') as Rendition;
+
+describe('workerFfmpegArgs', () => {
+  it('usa o preset veryfast do x264 (orçamento de GB-s por run) e só loga erros', () => {
+    const args = workerFfmpegArgs('in.mp4', 'out', R360, 24);
+    expect(args.slice(0, 3)).toEqual(['-hide_banner', '-loglevel', 'error']);
+    const i = args.indexOf('libx264');
+    expect(args.slice(i + 1, i + 3)).toEqual(['-preset', 'veryfast']);
+  });
+});
 
 describe('createEncoder', () => {
   let dir: string;

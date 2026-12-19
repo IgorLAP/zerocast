@@ -16,18 +16,35 @@ export interface Encoder {
 /** Quanto do stderr do FFmpeg guardar para o motivo da falha. */
 const STDERR_TAIL = 4096;
 
+/**
+ * Preset do x264 no worker. O `medium` padrão (que o catálogo continua usando) gastou ~376 GB-s
+ * por run de 20 s em produção, acima do orçamento de 300 GB-s da spec (§5.3); o `veryfast`
+ * troca um pouco de compressão por tempo de Lambda.
+ */
+const WORKER_X264_PRESET = 'veryfast';
+
+/** Argumentos do FFmpeg para uma qualidade, como o worker os roda. */
+export function workerFfmpegArgs(
+  input: string,
+  outDir: string,
+  r: Rendition,
+  fps: number,
+): string[] {
+  return [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    ...buildRenditionArgs(input, outDir, r, fps, { preset: WORKER_X264_PRESET }),
+  ];
+}
+
 /** Encoder que roda o binário `ffmpegPath` com os argumentos de `@zerocast/hls`. */
 export function createEncoder(ffmpegPath: string): Encoder {
   return {
     async encode(input, outDir, r, fps) {
       const dir = join(outDir, r.name);
       await mkdir(dir, { recursive: true });
-      await run(ffmpegPath, [
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        ...buildRenditionArgs(input, outDir, r, fps),
-      ]);
+      await run(ffmpegPath, workerFfmpegArgs(input, outDir, r, fps));
       const files = await readdir(dir);
       return { segmentCount: files.filter((f) => f.endsWith('.m4s')).length };
     },
