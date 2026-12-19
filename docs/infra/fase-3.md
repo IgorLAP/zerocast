@@ -27,7 +27,7 @@ Resumo do estado:
 | 5. Clipes de demonstração (`media:clip`) | Igor | feito em 2026-12-19 |
 | 6. Build, `terraform plan/apply` e conferência no console | Igor | feito em 2026-12-19 (19 criados, 2 alterados, 0 destruídos) |
 | 7. Merge e deploy | Igor | feito em 2026-12-19 (PRs #10, #11 e #12) |
-| 8. Verificação em produção | Igor | em andamento: 8.1 e 8.2 ok em 2026-12-19 |
+| 8. Verificação em produção | Igor | em andamento: 8.1, 8.2 e 8.3 ok em 2026-12-19 (guard mediu as 6 métricas; nomes do GraphQL da Cloudflare confirmados) |
 | 9. GB-s medido por run | Igor | medido: ~430 GB-s, acima de 300 |
 | 10. Conferência de custo (Free Tier com Lambda e SQS) | Igor | pendente |
 
