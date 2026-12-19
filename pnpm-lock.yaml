@@ -240,11 +240,20 @@ importers:
 
   packages/design-system: {}
 
+  packages/hls:
+    dependencies:
+      tslib:
+        specifier: 2.8.1
+        version: 2.8.1
+
   tools/media:
     dependencies:
       '@aws-sdk/client-s3':
         specifier: 3.1185.0
         version: 3.1185.0
+      '@zerocast/hls':
+        specifier: workspace:*
+        version: link:../../packages/hls
       tslib:
         specifier: ^2.3.0
         version: 2.8.1

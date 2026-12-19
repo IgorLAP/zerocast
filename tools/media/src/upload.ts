@@ -4,7 +4,7 @@ import { resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { collectFiles } from './collect-files.js';
-import { headersFor } from './object-headers.js';
+import { headersFor } from '@zerocast/hls';
 
 const OUT_ROOT = resolve(import.meta.dirname, '..', 'out')
   .split(sep)
