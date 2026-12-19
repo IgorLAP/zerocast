@@ -8,6 +8,8 @@ export class ApiClientError extends Error {
     readonly status: number,
     readonly code: ApiErrorCode,
     message: string,
+    /** Com `run_in_progress`: o run ativo da conta. */
+    readonly runId?: string,
   ) {
     super(message);
     this.name = 'ApiClientError';
@@ -24,7 +26,8 @@ async function toError(response: Response): Promise<ApiClientError> {
     body = undefined;
   }
   const message = typeof body?.message === 'string' ? body.message : NETWORK_ERROR_MESSAGE;
-  return new ApiClientError(response.status, body?.code ?? 'internal', message);
+  const runId = typeof body?.runId === 'string' ? body.runId : undefined;
+  return new ApiClientError(response.status, body?.code ?? 'internal', message, runId);
 }
 
 /** Chamada à API com cookies; 204 → `undefined`; não-2xx → `ApiClientError`; 401 `unauthenticated` limpa a dica de sessão. */

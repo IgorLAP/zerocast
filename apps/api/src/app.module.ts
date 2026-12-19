@@ -4,10 +4,12 @@ import { AuthModule } from './auth/auth.module.js';
 import { CsrfGuard } from './common/csrf.guard.js';
 import { OriginSecretGuard } from './common/origin-secret.guard.js';
 import { ENV, type Env } from './config/env.js';
+import { CostLockModule } from './cost-lock/cost-lock.module.js';
 import { DbModule } from './db/db.module.js';
 import { FilmsModule } from './films/films.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MeModule } from './me/me.module.js';
+import { PipelineModule } from './pipeline/pipeline.module.js';
 
 @Module({})
 export class AppModule {
@@ -15,7 +17,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule, AuthModule, FilmsModule, MeModule],
+      imports: [DbModule, AuthModule, FilmsModule, MeModule, PipelineModule, CostLockModule],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },

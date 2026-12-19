@@ -1,8 +1,8 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { SaveProgressRequest, WatchProgress } from '@zerocast/contracts';
+import { watchProgress } from '@zerocast/db';
 import { desc, eq } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
-import { watchProgress } from '../db/schema.js';
 import { FilmsRepository } from '../films/films.repository.js';
 import { filmNotFound } from './film-not-found.js';
 

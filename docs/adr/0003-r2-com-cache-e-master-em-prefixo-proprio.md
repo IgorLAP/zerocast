@@ -1,6 +1,6 @@
 # 0003. R2 com cache do Cloudflare e master em prefixo próprio
 
-Status: aceita (fase 1)
+Status: aceita (fase 1); emendada pelo [ADR 0013](0013-pipeline-so-para-clipes-de-demonstracao.md) na fase 3: o prefixo `users/` deixa de existir, o CORS aberto continua e o master da demonstração fica em `m/demo-{runId}/`.
 
 ## Contexto
 

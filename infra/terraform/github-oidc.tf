@@ -43,7 +43,11 @@ data "aws_iam_policy_document" "deploy" {
       "lambda:GetFunction",
       "lambda:GetFunctionConfiguration",
     ]
-    resources = [aws_lambda_function.api.arn]
+    resources = [
+      aws_lambda_function.api.arn,
+      aws_lambda_function.worker.arn,
+      aws_lambda_function.guard.arn,
+    ]
   }
 }
 

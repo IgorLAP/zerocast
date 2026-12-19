@@ -27,6 +27,9 @@
   "exclude": ["node_modules", ".next", "out-tsc", "src/**/*.spec.ts", "src/**/*.spec.tsx"],
   "references": [
     {
+      "path": "../../packages/catalog"
+    },
+    {
       "path": "../../packages/contracts"
     }
   ]

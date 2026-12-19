@@ -1,7 +1,7 @@
+import { sessions, users } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import { resetDb } from '../../test/setup-db.js';
 import { createDatabase, type DatabaseHandle } from '../db/create-database.js';
-import { sessions, users } from '../db/schema.js';
 import { testEnv } from '../testing/test-env.js';
 import { SessionsService } from './sessions.service.js';
 import { hashToken } from './tokens.js';

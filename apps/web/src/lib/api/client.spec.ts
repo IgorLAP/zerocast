@@ -71,6 +71,22 @@ describe('apiFetch', () => {
     expect(clearSessionHint).not.toHaveBeenCalled();
   });
 
+  it('run_in_progress leva o runId do corpo para o erro', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(409, {
+        statusCode: 409,
+        code: 'run_in_progress',
+        message: 'Já há uma conversão em andamento.',
+        runId: 'r-1',
+      }),
+    );
+    await expect(apiFetch('/pipeline/runs', { method: 'POST' })).rejects.toMatchObject({
+      status: 409,
+      code: 'run_in_progress',
+      runId: 'r-1',
+    });
+  });
+
   it('401 limpa a dica de sessão', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(401, { statusCode: 401, code: 'unauthenticated', message: 'Entre.' }),

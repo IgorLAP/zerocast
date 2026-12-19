@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common';
+import { rateLimits } from '@zerocast/db';
 import { resetDb } from '../../test/setup-db.js';
 import { createDatabase, type DatabaseHandle } from '../db/create-database.js';
-import { rateLimits } from '../db/schema.js';
 import { testEnv } from '../testing/test-env.js';
 import { RateLimitService } from './rate-limit.service.js';
 import { hashToken } from './tokens.js';

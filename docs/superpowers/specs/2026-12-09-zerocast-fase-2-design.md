@@ -24,7 +24,7 @@ A spec geral recebe uma nota apontando para esta seção; as seções afetadas (
 ### Nova ordem das fases
 1. Streaming — **feita**.
 2. **API e contas** (este documento): NestJS + PostgreSQL, cadastro com confirmação de e-mail, login, catálogo servido pela API, "continuar assistindo", "minha lista", infraestrutura AWS como código.
-3. Pipeline: SQS + Lambda FFmpeg, ingestão de filmes pelo admin (via CLI/API até o Angular existir), demonstração ao vivo para o usuário logado, trava mínima de custo.
+3. Pipeline: SQS + Lambda FFmpeg, ingestão de filmes pelo admin (via CLI/API até o Angular existir), demonstração ao vivo para o usuário logado, trava mínima de custo. *(Revisto em 2026-12-17: a ingestão de filmes sai da fase 3 e continua pela CLI local, e o SQS deixa de ser o gatilho do worker e fica só como DLQ; ver a [spec da fase 3](2026-12-17-zerocast-fase-3-design.md), §2.)*
 4. Admin Angular + Design System compartilhado + modo admin demonstração.
 5. Restante da trava de custo + painel público de uso + AWS Budgets.
 

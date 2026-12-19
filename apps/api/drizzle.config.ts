@@ -5,7 +5,7 @@ if (!url) throw new Error('DATABASE_URL não definida.');
 
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './src/db/schema.ts',
+  schema: '../../packages/db/src/schema.ts',
   out: './src/db/migrations',
   dbCredentials: { url },
 });

@@ -36,7 +36,9 @@
           "MAIL_OUTBOX_FILE": "../web-e2e/tmp/outbox.jsonl",
           "CORS_ORIGINS": "http://localhost:3100",
           "APP_BASE_URL": "http://localhost:3100",
-          "COOKIE_SECURE": "false"
+          "COOKIE_SECURE": "false",
+          "WORKER_INVOKER": "fake",
+          "FAKE_WORKER_AUTOCOMPLETE": "true"
         },
         "commands": [
           "node scripts/prepare.mjs",

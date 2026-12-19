@@ -11,6 +11,7 @@ import AccountRoute from './conta/page';
 import ConfirmRoute from './confirmar/page';
 import LoginRoute from './entrar/page';
 import ForgotRoute from './esqueci-senha/page';
+import PipelineRoute from './pipeline/page';
 import ResetRoute from './redefinir-senha/page';
 
 describe('páginas de conta', () => {
@@ -21,6 +22,7 @@ describe('páginas de conta', () => {
     ['esqueci-senha', ForgotRoute, 'Esqueci minha senha'],
     ['redefinir-senha', ResetRoute, 'Nova senha'],
     ['conta', AccountRoute, 'Minha conta'],
+    ['pipeline', PipelineRoute, 'Pipeline em ação'],
   ])('%s renderiza o título', (_name, Page, title) => {
     expect(renderToStaticMarkup(<Page />)).toContain(`>${title}</h1>`);
   });
