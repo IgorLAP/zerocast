@@ -15,11 +15,17 @@ const TABLES = [
   'watch_progress',
   'watchlist',
   'rate_limits',
+  'pipeline_runs',
+  'pipeline_renditions',
+  'usage_snapshots',
 ];
 
-/** Esvazia todas as tabelas entre testes. */
+/** Esvazia as tabelas entre testes; a linha única de `cost_lock` volta ao estado inicial. */
 export async function resetDb(db: NodePgDatabase<Record<string, unknown>>): Promise<void> {
   await db.execute(sql.raw(`TRUNCATE ${TABLES.join(', ')} RESTART IDENTITY CASCADE`));
+  await db.execute(
+    sql`UPDATE cost_lock SET locked = false, reason = NULL, locked_at = NULL, released_at = NULL, consecutive_failures = 0`,
+  );
 }
 
 /** Global setup do vitest: cria o banco de teste se preciso e aplica as migrações. */

@@ -1,8 +1,8 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { Film, SubtitleTrack, UpdateFilmRequest } from '@zerocast/contracts';
+import { filmSubtitles, films } from '@zerocast/db';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
-import { filmSubtitles, films } from '../db/schema.js';
 
 type FilmRow = typeof films.$inferSelect;
 type SubtitleRow = typeof filmSubtitles.$inferSelect;

@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import type { Me } from '@zerocast/contracts';
+import { emailTokens, users } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,6 @@ import request from 'supertest';
 import { resetDb } from '../../test/setup-db.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
-import { emailTokens, users } from '../db/schema.js';
 import { Logger } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';

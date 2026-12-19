@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { WatchlistItem } from '@zerocast/contracts';
+import { watchlist } from '@zerocast/db';
 import { and, desc, eq } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
-import { watchlist } from '../db/schema.js';
 import { FilmsRepository } from '../films/films.repository.js';
 import { filmNotFound } from './film-not-found.js';
 

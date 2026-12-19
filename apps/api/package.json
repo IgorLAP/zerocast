@@ -31,6 +31,7 @@
   "dependencies": {
     "@zerocast/catalog": "workspace:*",
     "@zerocast/contracts": "workspace:*",
+    "@zerocast/db": "workspace:*",
     "hash-wasm": "4.13.0"
   }
 }

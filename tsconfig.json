@@ -13,6 +13,9 @@
       "path": "./packages/hls"
     },
     {
+      "path": "./packages/db"
+    },
+    {
       "path": "./tools/media"
     },
     {

@@ -1,11 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import type { Film, Role } from '@zerocast/contracts';
+import { sessions as sessionsTable, users } from '@zerocast/db';
 import request from 'supertest';
 import { resetDb } from '../../test/setup-db.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
-import { sessions as sessionsTable, users } from '../db/schema.js';
 import { seed } from '../db/seed.js';
 import { testEnv } from '../testing/test-env.js';
 

@@ -1,8 +1,8 @@
 import { listFilms } from '@zerocast/catalog';
+import { films, users } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import { resetDb, TEST_DATABASE_URL } from '../../test/setup-db.js';
 import { createDatabase, type DatabaseHandle } from './create-database.js';
-import { films, users } from './schema.js';
 import { seed } from './seed.js';
 
 describe('seed', () => {

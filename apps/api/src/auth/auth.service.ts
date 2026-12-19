@@ -8,10 +8,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Me } from '@zerocast/contracts';
+import { emailTokens, sessions, users } from '@zerocast/db';
 import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { ENV, type Env } from '../config/env.js';
 import { DB, type Database } from '../db/db.module.js';
-import { emailTokens, sessions, users } from '../db/schema.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { RateLimitService } from './rate-limit.service.js';

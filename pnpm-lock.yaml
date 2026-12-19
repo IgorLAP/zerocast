@@ -210,6 +210,9 @@ importers:
       '@zerocast/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@zerocast/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       hash-wasm:
         specifier: 4.13.0
         version: 4.13.0
@@ -234,6 +237,18 @@ importers:
 
   packages/contracts:
     dependencies:
+      tslib:
+        specifier: 2.8.1
+        version: 2.8.1
+
+  packages/db:
+    dependencies:
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       tslib:
         specifier: 2.8.1
         version: 2.8.1

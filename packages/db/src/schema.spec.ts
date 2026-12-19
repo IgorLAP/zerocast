@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import { resetDb, TEST_DATABASE_URL } from '../../test/setup-db.js';
+import { resetDb, TEST_DATABASE_URL } from '../test/setup-db.js';
 import * as schema from './schema.js';
 
-const { users, watchProgress, films } = schema;
+const { users, watchProgress, films, costLock } = schema;
 
 describe('schema', () => {
   const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL, max: 2 });
@@ -69,5 +69,17 @@ describe('schema', () => {
   it('usa role user por padrão', async () => {
     const [user] = await newUser();
     expect(user!.role).toBe('user');
+  });
+
+  it('a migração cria a linha única da trava de custo, destravada', async () => {
+    expect(await db.select().from(costLock)).toEqual([
+      expect.objectContaining({ id: 1, locked: false, consecutiveFailures: 0 }),
+    ]);
+  });
+
+  it('rejeita uma segunda linha na trava de custo', async () => {
+    await expect(db.insert(costLock).values({ id: 2 })).rejects.toMatchObject({
+      cause: { code: '23514' },
+    });
   });
 });
