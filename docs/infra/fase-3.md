@@ -28,7 +28,7 @@ Resumo do estado:
 | 6. Build, `terraform plan/apply` e conferência no console | Igor | feito em 2026-12-19 (19 criados, 2 alterados, 0 destruídos) |
 | 7. Merge e deploy | Igor | feito em 2026-12-19 (PRs #10, #11 e #12) |
 | 8. Verificação em produção | Igor | em andamento: 8.1, 8.2 e 8.3 ok em 2026-12-19 (guard mediu as 6 métricas; nomes do GraphQL da Cloudflare confirmados) |
-| 9. GB-s medido por run | Igor | medido: ~430 GB-s, acima de 300 |
+| 9. GB-s medido por run | Igor | feito em 2026-12-19: ~174 GB-s com clipes de 20 s e `veryfast` |
 | 10. Conferência de custo (Free Tier com Lambda e SQS) | Igor | pendente |
 
 Nenhum segredo ou variável nova no GitHub: o deploy usa o mesmo papel OIDC (`AWS_DEPLOY_ROLE_ARN`), que o `apply` amplia para o worker e a guard.
@@ -387,6 +387,7 @@ Não use o CloudWatch Logs Insights para isso: ele cobra por GB consultado.
 |---|---|---|---|---|
 | 2026-12-19 | `tears-of-steel-clip` (30 s) | 23.037 / 31.622 / 56.649 / 103.719 | ~430 | não: aplicar a ordem abaixo |
 | 2026-12-19 | `big-buck-bunny-clip` (20 s, `medium`) | 24.107 / 27.447 / 55.025 / 81.333 | ~376 | não: preset `veryfast` no worker |
+| 2026-12-19 | `sintel-clip` (20 s, `veryfast`) | 13.199 / 15.471 / 22.753 / 35.690 | ~174 | sim |
 
 Se passar de 300 GB-s, a ordem combinada na spec é: primeiro encurtar o clipe (30 s → 20 s), depois um preset do FFmpeg mais rápido no worker; a cota diária de 20 e a qualidade 1080p só caem por último, com o Igor consultado.
 
