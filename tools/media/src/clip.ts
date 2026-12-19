@@ -4,12 +4,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { getDemoClip } from '@zerocast/catalog';
+import { CLIP_SECONDS, getDemoClip } from '@zerocast/catalog';
 import { buildClipArgs } from './clip-args.js';
 import { createR2Client } from './r2-client.js';
 
 const ENV_FILE = resolve(import.meta.dirname, '..', '.env.local');
-const USAGE = 'uso: media:clip <arquivo-fonte> <clipSlug> <início-s> [duração-s=30]';
+const USAGE = `uso: media:clip <arquivo-fonte> <clipSlug> <início-s> [duração-s=${CLIP_SECONDS}]`;
 
 function fail(message: string): never {
   console.error(`Erro: ${message}`);
@@ -19,7 +19,7 @@ function fail(message: string): never {
 async function main(): Promise<void> {
   if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 
-  const [source, clipSlug, startArg, durationArg = '30'] = process.argv.slice(2);
+  const [source, clipSlug, startArg, durationArg = String(CLIP_SECONDS)] = process.argv.slice(2);
   if (!source || !clipSlug || startArg === undefined) fail(USAGE);
   if (!getDemoClip(clipSlug))
     fail(`clipSlug '${clipSlug}' desconhecido (veja demoClips em @zerocast/catalog)`);

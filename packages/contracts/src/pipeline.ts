@@ -50,4 +50,8 @@ export interface PipelineRunView {
 export interface PipelineStatusView {
   locked: boolean;
   dailyRemaining: number;
+  /** Conversões que a conta ainda pode criar hoje (dia UTC); `null` para visitante. */
+  accountRemaining: number | null;
+  /** `clipSlug`s com run `ready` da conta hoje (dia UTC); `[]` para visitante. */
+  convertedToday: string[];
 }

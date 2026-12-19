@@ -15,8 +15,8 @@ import type {
   PipelineStatusView,
 } from '@zerocast/contracts';
 import type { Response } from 'express';
-import { CurrentUser } from '../auth/current-user.decorator.js';
-import { SessionGuard } from '../auth/session.guard.js';
+import { CurrentUser, OptionalUser } from '../auth/current-user.decorator.js';
+import { OptionalSessionGuard, SessionGuard } from '../auth/session.guard.js';
 import type { SessionUser } from '../auth/sessions.service.js';
 import { CreateRunDto } from './dto/create-run.dto.js';
 import { PipelineService, runNotFound } from './pipeline.service.js';
@@ -25,9 +25,11 @@ import { PipelineService, runNotFound } from './pipeline.service.js';
 export class PipelineController {
   constructor(private readonly pipeline: PipelineService) {}
 
+  /** Público; com sessão válida, inclui o limite e os clipes convertidos hoje da conta. */
   @Get('status')
-  status(): Promise<PipelineStatusView> {
-    return this.pipeline.status();
+  @UseGuards(OptionalSessionGuard)
+  status(@OptionalUser() user: SessionUser | undefined): Promise<PipelineStatusView> {
+    return this.pipeline.status(user?.id);
   }
 
   @Post('runs')

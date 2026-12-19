@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { costLock, pipelineRenditions, pipelineRuns, users } from '@zerocast/db';
+import { costLock, pipelineRenditions, pipelineRuns, sessions, users } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import pg from 'pg';
 import request from 'supertest';
@@ -15,6 +15,8 @@ import { FakeWorkerInvoker, WORKER_INVOKER } from './worker-invoker.js';
 const ORIGIN = 'http://localhost:3000';
 const PASSWORD = 'senha-segura-123';
 const CLIP = 'sintel-clip';
+const OTHER_CLIP = 'big-buck-bunny-clip';
+const THIRD_CLIP = 'tears-of-steel-clip';
 const ALL_RENDITIONS = ['1080p', '360p', '480p', '720p'];
 const HOUR = 3_600_000;
 
@@ -86,6 +88,7 @@ describe('pipeline de conversão', () => {
   const getRun = (id: string, cookie: string) =>
     http().get(`/pipeline/runs/${id}`).set('Cookie', cookie);
   const getCurrent = (cookie: string) => http().get('/pipeline/runs/current').set('Cookie', cookie);
+  const getStatus = (cookie: string) => http().get('/pipeline/status').set('Cookie', cookie);
   /** Runs de outra conta, criados direto no banco (contam na cota diária). */
   let seeded = 0;
   async function seedRuns(count: number, createdAt = new Date()) {
@@ -168,11 +171,11 @@ describe('pipeline de conversão', () => {
     expect(await db.select().from(pipelineRenditions)).toHaveLength(4);
   });
 
-  it('run concluído não impede um novo', async () => {
+  it('run concluído não impede um novo (de outro clipe)', async () => {
     const { cookie } = await createUser('a@x.co');
     const first = await createRun(cookie);
     await db.update(pipelineRuns).set({ status: 'ready', readyAt: new Date() });
-    const second = await createRun(cookie);
+    const second = await createRun(cookie, OTHER_CLIP);
     expect(second.status).toBe(202);
     expect(second.body.runId).not.toBe(first.body.runId);
   });
@@ -322,15 +325,144 @@ describe('pipeline de conversão', () => {
   it('GET /pipeline/status → público, dailyRemaining correto', async () => {
     const empty = await http().get('/pipeline/status');
     expect(empty.status).toBe(200);
-    expect(empty.body).toEqual({ locked: false, dailyRemaining: 20 });
+    expect(empty.body).toEqual({
+      locked: false,
+      dailyRemaining: 20,
+      accountRemaining: null,
+      convertedToday: [],
+    });
     await seedRuns(3, new Date(Date.now() - 25 * HOUR));
     await seedRuns(7);
     expect((await http().get('/pipeline/status')).body).toEqual({
       locked: false,
       dailyRemaining: 13,
+      accountRemaining: null,
+      convertedToday: [],
     });
     await seedRuns(15);
     expect((await http().get('/pipeline/status')).body.dailyRemaining).toBe(0);
+  });
+
+  it('GET /pipeline/status com sessão → accountRemaining e convertedToday da conta', async () => {
+    const { id: userId, cookie } = await createUser('a@x.co');
+    const fresh = await getStatus(cookie);
+    expect(fresh.status).toBe(200);
+    expect(fresh.body).toEqual({
+      locked: false,
+      dailyRemaining: 20,
+      accountRemaining: 3,
+      convertedToday: [],
+    });
+    await seedRuns(4); // outra conta: não mexe no limite desta
+    await db.insert(pipelineRuns).values([
+      { userId, clipSlug: CLIP, status: 'ready', createdAt: new Date(Date.now() - 25 * HOUR) },
+      { userId, clipSlug: CLIP, status: 'ready' },
+      { userId, clipSlug: OTHER_CLIP, status: 'failed', error: 'x' },
+    ]);
+    expect((await getStatus(cookie)).body).toEqual({
+      locked: false,
+      dailyRemaining: 14,
+      accountRemaining: 1,
+      convertedToday: [CLIP],
+    });
+    await db.insert(pipelineRuns).values({ userId, clipSlug: OTHER_CLIP, status: 'ready' });
+    const spent = (await getStatus(cookie)).body;
+    expect(spent.accountRemaining).toBe(0);
+    expect([...spent.convertedToday].sort()).toEqual([CLIP, OTHER_CLIP].sort());
+  });
+
+  it('GET /pipeline/status com sessão inválida ou expirada → 200 como visitante', async () => {
+    const { id: userId, cookie } = await createUser('a@x.co');
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() - HOUR) });
+    await db.insert(pipelineRuns).values({ userId, clipSlug: CLIP, status: 'ready' });
+    for (const c of [cookie, 'zc_session=token-que-nao-existe']) {
+      const res = await getStatus(c);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        locked: false,
+        dailyRemaining: 19,
+        accountRemaining: null,
+        convertedToday: [],
+      });
+    }
+  });
+
+  it('4º run da conta no dia → 429 account_daily_quota; runs falhos contam; outra conta segue', async () => {
+    const a = await createUser('a@x.co');
+    await db.insert(pipelineRuns).values([
+      {
+        userId: a.id,
+        clipSlug: CLIP,
+        status: 'ready',
+        createdAt: new Date(Date.now() - 25 * HOUR),
+      },
+      { userId: a.id, clipSlug: CLIP, status: 'failed', error: 'x' },
+      { userId: a.id, clipSlug: CLIP, status: 'failed', error: 'x' },
+    ]);
+    expect((await createRun(a.cookie, OTHER_CLIP)).status).toBe(202);
+    await db
+      .update(pipelineRuns)
+      .set({ status: 'ready', readyAt: new Date() })
+      .where(eq(pipelineRuns.status, 'queued'));
+    const res = await createRun(a.cookie, THIRD_CLIP);
+    expect(res.status).toBe(429);
+    expect(res.body).toMatchObject({
+      code: 'account_daily_quota',
+      message: 'Você já usou as 3 conversões de hoje. Volte amanhã.',
+    });
+    const b = await createUser('b@x.co');
+    expect((await createRun(b.cookie)).status).toBe(202);
+  });
+
+  it('limite da conta vem antes da cota global', async () => {
+    const a = await createUser('a@x.co');
+    await db.insert(pipelineRuns).values(
+      Array.from({ length: 3 }, () => ({
+        userId: a.id,
+        clipSlug: CLIP,
+        status: 'failed' as const,
+        error: 'x',
+      })),
+    );
+    await seedRuns(17);
+    const res = await createRun(a.cookie);
+    expect(res.status).toBe(429);
+    expect(res.body).toMatchObject({ code: 'account_daily_quota' });
+  });
+
+  it('mesmo clipe já pronto hoje → 409 clip_already_converted; após falha ou ontem, permitido', async () => {
+    const { id: userId, cookie } = await createUser('a@x.co');
+    await db.insert(pipelineRuns).values([
+      { userId, clipSlug: CLIP, status: 'ready', createdAt: new Date(Date.now() - 25 * HOUR) },
+      { userId, clipSlug: OTHER_CLIP, status: 'failed', error: 'x' },
+    ]);
+    // Pronto ontem não bloqueia; falho hoje também não.
+    expect((await createRun(cookie, CLIP)).status).toBe(202);
+    await db
+      .update(pipelineRuns)
+      .set({ status: 'ready', readyAt: new Date() })
+      .where(eq(pipelineRuns.status, 'queued'));
+    const again = await createRun(cookie, CLIP);
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({
+      code: 'clip_already_converted',
+      message: 'Você já converteu este clipe hoje. Escolha outro ou volte amanhã.',
+    });
+    expect((await createRun(cookie, OTHER_CLIP)).status).toBe(202);
+  });
+
+  it('clipe já convertido vem antes do limite da conta', async () => {
+    const { id: userId, cookie } = await createUser('a@x.co');
+    await db.insert(pipelineRuns).values(
+      [CLIP, OTHER_CLIP, THIRD_CLIP].map((clipSlug) => ({
+        userId,
+        clipSlug,
+        status: 'ready' as const,
+      })),
+    );
+    const res = await createRun(cookie, CLIP);
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: 'clip_already_converted' });
   });
 
   it('exclusão de conta → runs e renditions somem', async () => {
