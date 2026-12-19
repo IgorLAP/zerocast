@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { pipelineRenditions, pipelineRuns } from './schema.js';
 
@@ -233,6 +233,24 @@ export async function markStaleRenditions(
     if (shouldAssemble) toAssemble.add(runId);
   }
   return [...toAssemble];
+}
+
+/**
+ * Runs ativos com a junção fechada e o master ainda não reservado: a invocação da montagem se
+ * perdeu (ex.: falhou na guard). Reinvocar é seguro, pois `claimAssembly` é idempotente.
+ */
+export async function findRunsAwaitingAssembly(db: Database): Promise<string[]> {
+  const rows = await db
+    .select({ id: pipelineRuns.id })
+    .from(pipelineRuns)
+    .where(
+      and(
+        inArray(pipelineRuns.status, ['queued', 'processing']),
+        gte(pipelineRuns.finishedCount, RENDITIONS_PER_RUN),
+        isNull(pipelineRuns.masterAssembledAt),
+      ),
+    );
+  return rows.map((r) => r.id);
 }
 
 /**

@@ -9,6 +9,7 @@ export {
   failActiveRuns,
   failRun,
   failStuckAssemblies,
+  findRunsAwaitingAssembly,
   finishRendition,
   markStaleRenditions,
   startRendition,

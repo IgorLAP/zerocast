@@ -9,6 +9,7 @@ import {
   failRun,
   failStaleRendition,
   failStuckAssemblies,
+  findRunsAwaitingAssembly,
   finishRendition,
   markStaleRenditions,
   startRendition,
@@ -296,6 +297,30 @@ describe('pipeline', () => {
         shouldAssemble: false,
       });
       expect((await getRendition(runId, '360p')).status).toBe('queued');
+    });
+  });
+
+  describe('findRunsAwaitingAssembly', () => {
+    it('devolve só runs ativos com a junção fechada e sem master reservado', async () => {
+      const awaiting = await newRun();
+      await startAll(awaiting);
+      for (const name of NAMES) await finishRendition(db, awaiting, name, DONE, NOW);
+
+      const partial = await newRun();
+      await startAll(partial);
+      await finishRendition(db, partial, '720p', DONE, NOW);
+
+      const claimed = await newRun();
+      await startAll(claimed);
+      for (const name of NAMES) await finishRendition(db, claimed, name, DONE, NOW);
+      await claimAssembly(db, claimed, NOW);
+
+      const locked = await newRun();
+      await startAll(locked);
+      for (const name of NAMES) await finishRendition(db, locked, name, DONE, NOW);
+      await failRun(db, locked, 'pausada pela trava de custo');
+
+      await expect(findRunsAwaitingAssembly(db)).resolves.toEqual([awaiting]);
     });
   });
 

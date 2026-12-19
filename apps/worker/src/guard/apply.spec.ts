@@ -197,5 +197,18 @@ describe('applyDecision', () => {
       await expect(applyDecision(deps, ok, keep)).rejects.toThrow('TooManyRequests');
       expect(worker.assembleAttempts).toBe(2);
     });
+
+    it('montagem que falhou numa execução é disparada de novo na seguinte', async () => {
+      const stale = new Date(NOW.getTime() - (WORKER_TIMEOUT_S + 61) * 1000);
+      const runId = await newRun(db);
+      for (const name of NAMES) await startRendition(db, runId, name, stale);
+      worker.failAssemble = new Error('TooManyRequests');
+      await expect(applyDecision(deps, ok, keep)).rejects.toThrow('TooManyRequests');
+      expect(worker.assembled).toEqual([]);
+
+      worker.failAssemble = undefined;
+      await expect(applyDecision(deps, ok, keep)).resolves.toMatchObject({ assembled: [runId] });
+      expect(worker.assembled).toEqual([runId]);
+    });
   });
 });

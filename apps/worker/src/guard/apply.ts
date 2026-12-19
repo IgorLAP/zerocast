@@ -1,6 +1,7 @@
 import {
   failActiveRuns,
   failStuckAssemblies,
+  findRunsAwaitingAssembly,
   markStaleRenditions,
   schema,
   type Database,
@@ -26,7 +27,10 @@ export interface ApplyResult {
   /** Esta execução ativou a trava. */
   newlyLocked: boolean;
   failedRuns: number;
-  /** Runs com a junção fechada pela varredura, mandados para a montagem do master. */
+  /**
+   * Runs mandados para a montagem do master: os que a varredura fechou agora e os que já tinham a
+   * junção fechada sem master reservado (montagem perdida, ex.: invocação que falhou antes).
+   */
   assembled: string[];
   stuckAssemblies: number;
 }
@@ -64,7 +68,8 @@ export async function applyDecision(
   const failedRuns = newlyLocked ? await failActiveRuns(db, COST_LOCK_ERROR, now) : 0;
   if (locked) await worker.block().catch((error: unknown) => errors.push(error));
 
-  const assembled = await markStaleRenditions(db, now, deps.workerTimeoutS);
+  const closedNow = await markStaleRenditions(db, now, deps.workerTimeoutS);
+  const assembled = [...new Set([...closedNow, ...(await findRunsAwaitingAssembly(db))])];
   for (const runId of assembled) {
     await worker.assemble(runId).catch((error: unknown) => errors.push(error));
   }
