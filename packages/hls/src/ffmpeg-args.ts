@@ -1,10 +1,28 @@
 import { AUDIO_KBPS, type Rendition } from './ladder.js';
 
+/** Presets do x264, do mais rápido (pior compressão) ao mais lento. */
+export type X264Preset =
+  | 'ultrafast'
+  | 'superfast'
+  | 'veryfast'
+  | 'faster'
+  | 'fast'
+  | 'medium'
+  | 'slow'
+  | 'slower'
+  | 'veryslow';
+
+export interface RenditionArgsOptions {
+  /** Sem valor, o x264 usa o próprio padrão (`medium`). */
+  preset?: X264Preset;
+}
+
 export function buildRenditionArgs(
   input: string,
   outDir: string,
   r: Rendition,
   fps: number,
+  options: RenditionArgsOptions = {},
 ): string[] {
   const gop = String(Math.round(fps * 2));
   const dir = `${outDir}/${r.name}`;
@@ -19,6 +37,7 @@ export function buildRenditionArgs(
     '-sn',
     '-c:v',
     'libx264',
+    ...(options.preset ? ['-preset', options.preset] : []),
     '-profile:v',
     r.profile,
     '-level',

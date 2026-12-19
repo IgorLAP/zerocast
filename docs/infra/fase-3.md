@@ -386,6 +386,7 @@ Não use o CloudWatch Logs Insights para isso: ele cobra por GB consultado.
 | Data | Clipe | Billed Duration 360p / 480p / 720p / 1080p (ms) | GB-s do run | Dentro de 300? |
 |---|---|---|---|---|
 | 2026-12-19 | `tears-of-steel-clip` (30 s) | 23.037 / 31.622 / 56.649 / 103.719 | ~430 | não: aplicar a ordem abaixo |
+| 2026-12-19 | `big-buck-bunny-clip` (20 s, `medium`) | 24.107 / 27.447 / 55.025 / 81.333 | ~376 | não: preset `veryfast` no worker |
 
 Se passar de 300 GB-s, a ordem combinada na spec é: primeiro encurtar o clipe (30 s → 20 s), depois um preset do FFmpeg mais rápido no worker; a cota diária de 20 e a qualidade 1080p só caem por último, com o Igor consultado.
 
