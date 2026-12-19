@@ -24,10 +24,13 @@ async function main(): Promise<void> {
   if (!getDemoClip(clipSlug))
     fail(`clipSlug '${clipSlug}' desconhecido (veja demoClips em @zerocast/catalog)`);
   if (!existsSync(source)) fail(`arquivo-fonte não encontrado: ${source}`);
+  const NUMBER = /^\d+(\.\d+)?$/;
+  if (!NUMBER.test(startArg)) fail(`início inválido: '${startArg}'`);
+  if (!NUMBER.test(durationArg) || Number(durationArg) <= 0) {
+    fail(`duração inválida: '${durationArg}'`);
+  }
   const start = Number(startArg);
   const duration = Number(durationArg);
-  if (!Number.isFinite(start) || start < 0) fail(`início inválido: '${startArg}'`);
-  if (!Number.isFinite(duration) || duration <= 0) fail(`duração inválida: '${durationArg}'`);
 
   const probeRes = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' });
   if (probeRes.error || probeRes.status !== 0) {
@@ -45,7 +48,7 @@ async function main(): Promise<void> {
       ['-hide_banner', '-loglevel', 'error', ...buildClipArgs(source, output, start, duration)],
       { stdio: 'inherit' },
     );
-    if (res.status !== 0) fail('ffmpeg falhou ao recortar o clipe');
+    if (res.status !== 0) throw new Error('ffmpeg falhou ao recortar o clipe');
 
     await client.send(
       new PutObjectCommand({

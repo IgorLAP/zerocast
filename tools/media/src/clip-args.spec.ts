@@ -20,6 +20,11 @@ describe('buildClipArgs', () => {
     expect(args[args.indexOf('-pix_fmt') + 1]).toBe('yuv420p');
   });
 
+  it('mapeia só vídeo e áudio e descarta legendas', () => {
+    expect(args).toContain('-sn');
+    expect(args.join(' ')).toContain('-map 0:v:0 -map 0:a:0?');
+  });
+
   it('grava no arquivo de saída por último, sobrescrevendo', () => {
     expect(args.at(-1)).toBe('saida.mp4');
     expect(args).toContain('-y');
