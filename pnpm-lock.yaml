@@ -225,6 +225,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@zerocast/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
       '@zerocast/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

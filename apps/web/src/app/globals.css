@@ -151,3 +151,57 @@ button.danger {
   margin: var(--zc-space-3) 0;
   color: var(--zc-color-text-muted);
 }
+
+.notice {
+  border-left: 3px solid var(--zc-color-accent);
+  padding-left: var(--zc-space-3);
+}
+
+.clip-list {
+  display: grid;
+  gap: var(--zc-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.clip-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--zc-space-3);
+}
+
+.xray {
+  margin-top: var(--zc-space-5);
+}
+
+.xray-table {
+  overflow-x: auto;
+}
+
+.xray table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.xray caption {
+  text-align: left;
+  color: var(--zc-color-text-muted);
+}
+
+.xray th,
+.xray td {
+  padding: var(--zc-space-2) var(--zc-space-3);
+  border-bottom: 1px solid var(--zc-color-surface);
+  text-align: left;
+  vertical-align: top;
+}
+
+.xray-reason {
+  display: block;
+}
+
+.xray .player {
+  margin-top: var(--zc-space-4);
+}

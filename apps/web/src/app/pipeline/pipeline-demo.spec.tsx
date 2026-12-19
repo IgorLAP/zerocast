@@ -1,0 +1,229 @@
+import type { PipelineRunView } from '@zerocast/contracts';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mock = vi.hoisted(() => ({ apiFetch: vi.fn(), hasSessionHint: vi.fn() }));
+vi.mock('../../lib/api/client', () => ({ apiFetch: mock.apiFetch }));
+vi.mock('../../lib/session-hint', () => ({ hasSessionHint: mock.hasSessionHint }));
+vi.mock('../../components/player/video-player', () => ({
+  VideoPlayer: () => <div data-testid="player" />,
+}));
+
+import { PipelineDemo } from './pipeline-demo';
+
+const LOCK_NOTICE =
+  'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
+const QUOTA_NOTICE = 'As conversões de hoje acabaram; volte amanhã.';
+
+const me = { id: 'u1', email: 'ana@example.com', role: 'user', emailConfirmed: true };
+
+function runView(id: string, status: PipelineRunView['status'] = 'processing'): PipelineRunView {
+  return {
+    id,
+    clipSlug: 'sintel-clip',
+    status,
+    error: null,
+    createdAt: '2026-12-19T10:00:00.000Z',
+    readyAt: null,
+    renditions: [
+      {
+        name: '360p',
+        status: 'processing',
+        queuedMs: 500,
+        durationMs: null,
+        outputBytes: null,
+        segmentCount: null,
+        error: null,
+      },
+    ],
+    masterUrlPath: null,
+    expired: false,
+  };
+}
+
+interface Routes {
+  me?: unknown;
+  status?: unknown;
+  current?: unknown;
+  post?: unknown;
+  runs?: Record<string, unknown>;
+}
+
+/** Responde por rota; valores `Error`-like com `code` são rejeitados. */
+function serve(routes: Routes) {
+  const reply = (value: unknown) =>
+    typeof value === 'object' && value !== null && 'code' in value
+      ? Promise.reject(value)
+      : Promise.resolve(value);
+  mock.apiFetch.mockImplementation((path: string, init?: { method?: string }) => {
+    if (path === '/me') return reply(routes.me ?? me);
+    if (path === '/pipeline/status')
+      return reply(routes.status ?? { locked: false, dailyRemaining: 5 });
+    if (path === '/pipeline/runs/current') return reply(routes.current ?? null);
+    if (path === '/pipeline/runs' && init?.method === 'POST') return reply(routes.post);
+    if (path === '/auth/resend-confirmation') return reply({});
+    const id = path.replace('/pipeline/runs/', '');
+    if (routes.runs && id in routes.runs) return reply(routes.runs[id]);
+    return Promise.reject({ status: 404, code: 'not_found', message: `rota inesperada ${path}` });
+  });
+}
+
+async function convertButton(index: number): Promise<HTMLElement> {
+  const button = (await screen.findAllByRole('button', { name: 'Converter' }))[index];
+  if (!button) throw new Error(`botão Converter ${index} ausente`);
+  return button;
+}
+
+describe('PipelineDemo', () => {
+  beforeEach(() => {
+    mock.apiFetch.mockReset();
+    mock.hasSessionHint.mockReturnValue(true);
+  });
+  afterEach(cleanup);
+
+  it('visitante vê a explicação e o link para entrar', async () => {
+    mock.hasSessionHint.mockReturnValue(false);
+    serve({});
+    render(<PipelineDemo />);
+    const link = await screen.findByRole('link', { name: 'Entre na sua conta' });
+    expect(link.getAttribute('href')).toBe('/entrar?next=/pipeline');
+    expect(screen.getByText(/4 qualidades/)).toBeTruthy();
+    expect(mock.apiFetch).not.toHaveBeenCalledWith('/me');
+    expect(screen.queryByRole('button', { name: 'Converter' })).toBeNull();
+  });
+
+  it('sessão expirada (401) também vê o link para entrar', async () => {
+    serve({ me: { status: 401, code: 'unauthenticated', message: 'Entre.' } });
+    render(<PipelineDemo />);
+    expect(await screen.findByRole('link', { name: 'Entre na sua conta' })).toBeTruthy();
+  });
+
+  it('outro erro de carregamento aparece em role=alert', async () => {
+    serve({ status: { status: 0, code: 'internal', message: 'Sem rede.' } });
+    render(<PipelineDemo />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Sem rede.');
+  });
+
+  it('e-mail não confirmado pede confirmação e oferece reenvio', async () => {
+    serve({ me: { ...me, emailConfirmed: false } });
+    render(<PipelineDemo />);
+    expect(await screen.findByText('Confirme seu e-mail para converter um clipe.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Converter' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar e-mail de confirmação' }));
+    expect(await screen.findByText('Enviamos um novo link de confirmação.')).toBeTruthy();
+    expect(mock.apiFetch).toHaveBeenCalledWith('/auth/resend-confirmation', { method: 'POST' });
+  });
+
+  it('falha no reenvio mostra a mensagem da API', async () => {
+    serve({ me: { ...me, emailConfirmed: false } });
+    render(<PipelineDemo />);
+    const button = await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' });
+    mock.apiFetch.mockRejectedValueOnce({ status: 429, code: 'rate_limited', message: 'Calma.' });
+    fireEvent.click(button);
+    expect((await screen.findByRole('alert')).textContent).toBe('Calma.');
+  });
+
+  it('confirmado vê os 3 clipes, cada um com o botão Converter', async () => {
+    serve({});
+    render(<PipelineDemo />);
+    expect(await screen.findByText('Big Buck Bunny (clipe)')).toBeTruthy();
+    expect(screen.getByText('Sintel (clipe)')).toBeTruthy();
+    expect(screen.getByText('Tears of Steel (clipe)')).toBeTruthy();
+    const buttons = screen.getAllByRole('button', { name: 'Converter' });
+    expect(buttons).toHaveLength(3);
+    expect(buttons[1]?.getAttribute('aria-describedby')).toBe('clip-sintel-clip');
+  });
+
+  it('trava ativa mostra o aviso exato e nenhum botão', async () => {
+    serve({ status: { locked: true, dailyRemaining: 5 } });
+    render(<PipelineDemo />);
+    expect(await screen.findByText(LOCK_NOTICE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Converter' })).toBeNull();
+  });
+
+  it('cota do dia esgotada avisa e não oferece conversão', async () => {
+    serve({ status: { locked: false, dailyRemaining: 0 } });
+    render(<PipelineDemo />);
+    expect(await screen.findByText(QUOTA_NOTICE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Converter' })).toBeNull();
+  });
+
+  it('retoma o run atual ao abrir a página', async () => {
+    serve({ current: runView('r0'), runs: { r0: runView('r0') } });
+    render(<PipelineDemo />);
+    expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
+    expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r0');
+    for (const button of screen.getAllByRole('button', { name: 'Converter' })) {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
+  it('converter cria o run e passa a acompanhá-lo', async () => {
+    serve({ post: { runId: 'r1' }, runs: { r1: runView('r1') } });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(1));
+    expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
+    expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs', {
+      method: 'POST',
+      json: { clipSlug: 'sintel-clip' },
+    });
+    expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r1');
+  });
+
+  it('a última conversão do dia passa a mostrar o aviso de cota', async () => {
+    serve({
+      status: { locked: false, dailyRemaining: 1 },
+      post: { runId: 'r1' },
+      runs: { r1: runView('r1', 'ready') },
+    });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(0));
+    expect(await screen.findByText(QUOTA_NOTICE)).toBeTruthy();
+  });
+
+  it('POST 409 passa a acompanhar o runId devolvido', async () => {
+    serve({
+      post: { status: 409, code: 'run_in_progress', message: 'Em andamento.', runId: 'r9' },
+      runs: { r9: runView('r9') },
+    });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(0));
+    await waitFor(() => expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r9'));
+    expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('trava acionada no POST mostra o aviso de trava', async () => {
+    serve({ post: { status: 423, code: 'cost_lock', message: 'Pausada.' } });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(0));
+    expect(await screen.findByText(LOCK_NOTICE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Converter' })).toBeNull();
+  });
+
+  it('cota esgotada no POST mostra o aviso de cota', async () => {
+    serve({ post: { status: 429, code: 'daily_quota', message: 'Acabou.' } });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(0));
+    expect(await screen.findByText(QUOTA_NOTICE)).toBeTruthy();
+  });
+
+  it('outro erro no POST aparece em role=alert e libera os botões', async () => {
+    serve({ post: { status: 502, code: 'worker_unavailable', message: 'Conversor fora do ar.' } });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(0));
+    expect((await screen.findByRole('alert')).textContent).toBe('Conversor fora do ar.');
+    for (const button of screen.getAllByRole('button', { name: 'Converter' })) {
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+    }
+  });
+
+  it('erro ao acompanhar o run aparece em role=alert', async () => {
+    serve({
+      current: runView('r0'),
+      runs: { r0: { status: 404, code: 'not_found', message: 'Conversão não encontrada.' } },
+    });
+    render(<PipelineDemo />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Conversão não encontrada.');
+  });
+});

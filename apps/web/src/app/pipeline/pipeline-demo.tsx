@@ -1,0 +1,187 @@
+'use client';
+
+import { demoClips } from '@zerocast/catalog';
+import type { Me, PipelineStatusView } from '@zerocast/contracts';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { apiFetch } from '../../lib/api/client';
+import {
+  createPipelineRun,
+  fetchCurrentPipelineRun,
+  fetchPipelineStatus,
+} from '../../lib/api/pipeline';
+import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
+import { hasSessionHint } from '../../lib/session-hint';
+import { RunXray } from './run-xray';
+import { isActiveRun, usePipelineRun } from './use-pipeline-run';
+
+const LOGIN_HREF = '/entrar?next=/pipeline';
+const LOCK_NOTICE =
+  'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
+const QUOTA_NOTICE = 'As conversões de hoje acabaram; volte amanhã.';
+
+type Load =
+  | { kind: 'loading' }
+  | { kind: 'visitor' }
+  | { kind: 'error'; message: string }
+  | { kind: 'member'; me: Me };
+
+function runIdOf(error: unknown): string | null {
+  const runId = (error as { runId?: unknown }).runId;
+  return typeof runId === 'string' ? runId : null;
+}
+
+export function PipelineDemo() {
+  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [status, setStatus] = useState<PipelineStatusView>({ locked: false, dailyRemaining: 0 });
+  const [runId, setRunId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [convertError, setConvertError] = useState<string | null>(null);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const { run, error: trackError } = usePipelineRun(runId);
+
+  useEffect(() => {
+    if (!hasSessionHint()) {
+      setLoad({ kind: 'visitor' });
+      return;
+    }
+    Promise.all([apiFetch<Me>('/me'), fetchPipelineStatus(), fetchCurrentPipelineRun()]).then(
+      ([me, pipelineStatus, current]) => {
+        setStatus(pipelineStatus);
+        setRunId(current?.id ?? null);
+        setLoad({ kind: 'member', me });
+      },
+      (e: unknown) => {
+        setLoad(
+          isUnauthenticated(e) ? { kind: 'visitor' } : { kind: 'error', message: errorMessage(e) },
+        );
+      },
+    );
+  }, []);
+
+  async function convert(clipSlug: string) {
+    setBusy(true);
+    setConvertError(null);
+    try {
+      const created = await createPipelineRun(clipSlug);
+      setRunId(created.runId);
+      setStatus((s) => ({ ...s, dailyRemaining: Math.max(0, s.dailyRemaining - 1) }));
+    } catch (e) {
+      const activeRunId = hasCode(e, 'run_in_progress') ? runIdOf(e) : null;
+      if (activeRunId) setRunId(activeRunId);
+      else if (hasCode(e, 'cost_lock')) setStatus((s) => ({ ...s, locked: true }));
+      else if (hasCode(e, 'daily_quota')) setStatus((s) => ({ ...s, dailyRemaining: 0 }));
+      else setConvertError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setResending(true);
+    setResendError(null);
+    try {
+      await apiFetch('/auth/resend-confirmation', { method: 'POST' });
+      setResendMessage('Enviamos um novo link de confirmação.');
+    } catch (e) {
+      setResendError(errorMessage(e));
+    } finally {
+      setResending(false);
+    }
+  }
+
+  const intro = (
+    <p>
+      Escolha um clipe e veja o pipeline trabalhar: o vídeo é convertido em 4 qualidades (de 360p a
+      1080p) ao mesmo tempo, em funções serverless, e o raio-x mostra cada etapa ao vivo. No fim, o
+      resultado toca aqui mesmo, em streaming adaptativo.
+    </p>
+  );
+
+  if (load.kind === 'loading') {
+    return (
+      <p role="status" aria-busy="true">
+        Carregando…
+      </p>
+    );
+  }
+  if (load.kind === 'error') {
+    return (
+      <p role="alert" className="form-error">
+        {load.message}
+      </p>
+    );
+  }
+  if (load.kind === 'visitor') {
+    return (
+      <div>
+        {intro}
+        <p>
+          <Link href={LOGIN_HREF}>Entre na sua conta</Link> para converter um clipe.
+        </p>
+      </div>
+    );
+  }
+  if (!load.me.emailConfirmed) {
+    return (
+      <div>
+        {intro}
+        <p>Confirme seu e-mail para converter um clipe.</p>
+        {!resendMessage && (
+          <button type="button" onClick={resend} disabled={resending} aria-busy={resending}>
+            Reenviar e-mail de confirmação
+          </button>
+        )}
+        {resendMessage && <p role="status">{resendMessage}</p>}
+        {resendError && (
+          <p role="alert" className="form-error">
+            {resendError}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  const canConvert = !status.locked && status.dailyRemaining > 0;
+  // Enquanto o run acompanhado não chega a um estado final, não há o que converter.
+  const tracking = runId !== null && !trackError && (run === null || isActiveRun(run));
+  const notice = status.locked ? LOCK_NOTICE : status.dailyRemaining <= 0 ? QUOTA_NOTICE : null;
+
+  return (
+    <div>
+      {intro}
+      {notice && <p className="notice">{notice}</p>}
+      <ul className="clip-list">
+        {demoClips.map((clip) => (
+          <li key={clip.slug}>
+            <span id={`clip-${clip.slug}`}>{clip.title}</span>
+            <span className="muted">{clip.durationSeconds} s</span>
+            {canConvert && (
+              <button
+                type="button"
+                aria-describedby={`clip-${clip.slug}`}
+                disabled={busy || tracking}
+                onClick={() => convert(clip.slug)}
+              >
+                Converter
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {convertError && (
+        <p role="alert" className="form-error">
+          {convertError}
+        </p>
+      )}
+      {trackError && (
+        <p role="alert" className="form-error">
+          {trackError}
+        </p>
+      )}
+      {run && <RunXray run={run} />}
+    </div>
+  );
+}
