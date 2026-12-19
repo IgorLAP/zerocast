@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import type {
   CreatePipelineRunResponse,
+  PipelineRunListView,
   PipelineRunView,
   PipelineStatusView,
 } from '@zerocast/contracts';
@@ -40,6 +41,13 @@ export class PipelineController {
     @Body() body: CreateRunDto,
   ): Promise<CreatePipelineRunResponse> {
     return { runId: await this.pipeline.create(user, body.clipSlug) };
+  }
+
+  /** Histórico da conta: runs criados nas últimas 24 h, do mais novo para o mais antigo. */
+  @Get('runs')
+  @UseGuards(SessionGuard)
+  list(@CurrentUser() user: SessionUser): Promise<PipelineRunListView> {
+    return this.pipeline.list(user.id);
   }
 
   /** `null` vai como JSON (`null`), não como corpo vazio. */

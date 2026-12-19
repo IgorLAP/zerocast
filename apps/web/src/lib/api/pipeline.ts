@@ -1,5 +1,6 @@
 import type {
   CreatePipelineRunResponse,
+  PipelineRunListView,
   PipelineRunView,
   PipelineStatusView,
 } from '@zerocast/contracts';
@@ -16,9 +17,9 @@ export function createPipelineRun(clipSlug: string): Promise<CreatePipelineRunRe
   });
 }
 
-/** Run mais recente da conta (ativo ou pronto há menos de 24 h), ou `null`. */
-export function fetchCurrentPipelineRun(): Promise<PipelineRunView | null> {
-  return apiFetch<PipelineRunView | null>('/pipeline/runs/current');
+/** Runs da conta criados nas últimas 24 h, do mais novo para o mais antigo. */
+export function fetchPipelineRuns(): Promise<PipelineRunListView> {
+  return apiFetch<PipelineRunListView>('/pipeline/runs');
 }
 
 export function fetchPipelineRun(id: string): Promise<PipelineRunView> {

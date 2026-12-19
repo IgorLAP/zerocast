@@ -5,8 +5,8 @@ vi.mock('./client', () => ({ apiFetch }));
 
 import {
   createPipelineRun,
-  fetchCurrentPipelineRun,
   fetchPipelineRun,
+  fetchPipelineRuns,
   fetchPipelineStatus,
 } from './pipeline';
 
@@ -29,9 +29,9 @@ describe('api do pipeline', () => {
     });
   });
 
-  it('run atual lê GET /pipeline/runs/current', async () => {
-    expect(await fetchCurrentPipelineRun()).toBe('resposta');
-    expect(apiFetch).toHaveBeenCalledWith('/pipeline/runs/current');
+  it('histórico lê GET /pipeline/runs', async () => {
+    expect(await fetchPipelineRuns()).toBe('resposta');
+    expect(apiFetch).toHaveBeenCalledWith('/pipeline/runs');
   });
 
   it('run por id codifica o id na URL', async () => {

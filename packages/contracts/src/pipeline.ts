@@ -55,3 +55,8 @@ export interface PipelineStatusView {
   /** `clipSlug`s com run `ready` da conta hoje (dia UTC); `[]` para visitante. */
   convertedToday: string[];
 }
+
+/** Runs da conta criados nas últimas 24 h, do mais novo para o mais antigo. */
+export interface PipelineRunListView {
+  runs: PipelineRunView[];
+}

@@ -1,18 +1,15 @@
 'use client';
 
 import { demoClips } from '@zerocast/catalog';
-import type { Me, PipelineStatusView } from '@zerocast/contracts';
+import type { Me, PipelineRunView, PipelineStatusView } from '@zerocast/contracts';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../lib/api/client';
-import {
-  createPipelineRun,
-  fetchCurrentPipelineRun,
-  fetchPipelineStatus,
-} from '../../lib/api/pipeline';
+import { createPipelineRun, fetchPipelineRuns, fetchPipelineStatus } from '../../lib/api/pipeline';
 import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
 import { mediaUrl } from '../../lib/media-url';
 import { hasSessionHint } from '../../lib/session-hint';
+import { mergeRuns, RunHistory } from './run-history';
 import { RunXray, runLabel } from './run-xray';
 import { isActiveRun, usePipelineRun } from './use-pipeline-run';
 
@@ -34,6 +31,13 @@ function withConverted(status: PipelineStatusView, clipSlug: string): PipelineSt
     : { ...status, convertedToday: [...status.convertedToday, clipSlug] };
 }
 
+/** Troca o run pela versão nova; um run que ainda não está na lista entra no topo. */
+function upsertRun(runs: PipelineRunView[], run: PipelineRunView): PipelineRunView[] {
+  return runs.some((r) => r.id === run.id)
+    ? runs.map((r) => (r.id === run.id ? run : r))
+    : [run, ...runs];
+}
+
 function runIdOf(error: unknown): string | null {
   const runId = (error as { runId?: unknown }).runId;
   return typeof runId === 'string' ? runId : null;
@@ -47,6 +51,11 @@ export function PipelineDemo() {
     accountRemaining: null,
     convertedToday: [],
   });
+  /** Histórico da conta (últimas 24 h), do mais novo para o mais antigo. */
+  const [runs, setRuns] = useState<PipelineRunView[]>([]);
+  /** Run mostrado no raio-x. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Run acompanhado por polling: o ativo da conta (no máximo um), escolhido ou não. */
   const [runId, setRunId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [convertError, setConvertError] = useState<string | null>(null);
@@ -57,16 +66,21 @@ export function PipelineDemo() {
   const { run } = tracked;
   // Run visto ainda ativo: ao chegar a um estado final, o status pode ter mudado (trava, cota).
   const activeRunId = useRef<string | null>(null);
+  /** Número da última consulta do histórico. */
+  const listSeq = useRef(0);
 
   useEffect(() => {
     if (!hasSessionHint()) {
       setLoad({ kind: 'visitor' });
       return;
     }
-    Promise.all([apiFetch<Me>('/me'), fetchPipelineStatus(), fetchCurrentPipelineRun()]).then(
-      ([me, pipelineStatus, current]) => {
+    Promise.all([apiFetch<Me>('/me'), fetchPipelineStatus(), fetchPipelineRuns()]).then(
+      ([me, pipelineStatus, history]) => {
         setStatus(pipelineStatus);
-        setRunId(current?.id ?? null);
+        setRuns(history.runs);
+        setSelectedId(history.runs[0]?.id ?? null);
+        // Runs finais vêm prontos da lista; só o ativo precisa de polling.
+        setRunId(history.runs.find(isActiveRun)?.id ?? null);
         setLoad({ kind: 'member', me });
       },
       (e: unknown) => {
@@ -79,6 +93,7 @@ export function PipelineDemo() {
 
   useEffect(() => {
     if (!run) return;
+    setRuns((list) => upsertRun(list, run));
     if (isActiveRun(run)) {
       activeRunId.current = run.id;
       return;
@@ -90,6 +105,15 @@ export function PipelineDemo() {
     // Um run que falhou pela trava precisa do aviso de demonstração pausada. Se a consulta
     // falhar, o status anterior continua valendo e um 423 no próximo POST corrige.
     fetchPipelineStatus().then(setStatus, () => undefined);
+    // O histórico também: a versão do servidor substitui a montada localmente.
+    // Só a consulta mais recente vale: uma resposta antiga, fora de ordem, não volta a lista.
+    const seq = ++listSeq.current;
+    fetchPipelineRuns().then(
+      (history) => {
+        if (seq === listSeq.current) setRuns((list) => mergeRuns(history.runs, list));
+      },
+      () => undefined,
+    );
   }, [run]);
 
   async function convert(clipSlug: string) {
@@ -100,6 +124,7 @@ export function PipelineDemo() {
       // Recém-criado, o run está ativo mesmo que a primeira consulta já o encontre pronto.
       activeRunId.current = created.runId;
       setRunId(created.runId);
+      setSelectedId(created.runId);
       setStatus((s) => ({
         ...s,
         dailyRemaining: Math.max(0, s.dailyRemaining - 1),
@@ -109,6 +134,7 @@ export function PipelineDemo() {
       const activeRunId = hasCode(e, 'run_in_progress') ? runIdOf(e) : null;
       if (activeRunId) {
         setRunId(activeRunId);
+        setSelectedId(activeRunId);
         // Mesmo run já acompanhado (ex.: o polling parou num erro): consulta de novo.
         if (activeRunId === runId) tracked.restart();
       } else if (hasCode(e, 'cost_lock')) setStatus((s) => ({ ...s, locked: true }));
@@ -190,6 +216,9 @@ export function PipelineDemo() {
   // `accountRemaining` só é `null` sem sessão no status; aí o POST decide.
   const accountSpent = status.accountRemaining !== null && status.accountRemaining <= 0;
   const canConvert = !status.locked && status.dailyRemaining > 0 && !accountSpent;
+  // O acompanhado é a versão mais nova do run; os demais vêm da lista.
+  const shown =
+    run && run.id === selectedId ? run : (runs.find((r) => r.id === selectedId) ?? null);
   // Enquanto o run acompanhado não chega a um estado final, não há o que converter.
   const tracking = runId !== null && !tracked.stopped && (run === null || isActiveRun(run));
   const notice = status.locked
@@ -263,9 +292,12 @@ export function PipelineDemo() {
       )}
       {/* Sempre montada, para anunciar já o primeiro estado; só o estado geral, não cada consulta. */}
       <p role="status" aria-live="polite">
-        {run ? `Estado da conversão: ${runLabel(run)}` : ''}
+        {shown ? `Estado da conversão: ${runLabel(shown)}` : ''}
       </p>
-      {run && <RunXray run={run} />}
+      {shown && <RunXray run={shown} />}
+      {runs.length > 0 && (
+        <RunHistory runs={runs} selectedId={selectedId} onSelect={setSelectedId} />
+      )}
     </div>
   );
 }

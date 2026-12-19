@@ -1,5 +1,5 @@
 import type { PipelineRunView } from '@zerocast/contracts';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({ apiFetch: vi.fn(), hasSessionHint: vi.fn() }));
@@ -10,6 +10,7 @@ vi.mock('../../components/player/video-player', () => ({
 }));
 
 import { PipelineDemo } from './pipeline-demo';
+import { runTime } from './run-history';
 
 const LOCK_NOTICE =
   'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
@@ -19,7 +20,11 @@ const STATUS = { locked: false, dailyRemaining: 5, accountRemaining: 3, converte
 
 const me = { id: 'u1', email: 'ana@example.com', role: 'user', emailConfirmed: true };
 
-function runView(id: string, status: PipelineRunView['status'] = 'processing'): PipelineRunView {
+function runView(
+  id: string,
+  status: PipelineRunView['status'] = 'processing',
+  overrides: Partial<PipelineRunView> = {},
+): PipelineRunView {
   return {
     id,
     clipSlug: 'sintel-clip',
@@ -43,13 +48,15 @@ function runView(id: string, status: PipelineRunView['status'] = 'processing'): 
     masterUrlPath: null,
     expired: false,
     assembling: false,
+    ...overrides,
   };
 }
 
 interface Routes {
   me?: unknown;
   status?: unknown;
-  current?: unknown;
+  /** Histórico em `GET /pipeline/runs`. */
+  list?: PipelineRunView[];
   post?: unknown;
   runs?: Record<string, unknown>;
 }
@@ -63,8 +70,8 @@ function serve(routes: Routes) {
   mock.apiFetch.mockImplementation((path: string, init?: { method?: string }) => {
     if (path === '/me') return reply(routes.me ?? me);
     if (path === '/pipeline/status') return reply(routes.status ?? STATUS);
-    if (path === '/pipeline/runs/current') return reply(routes.current ?? null);
-    if (path === '/pipeline/runs' && init?.method === 'POST') return reply(routes.post);
+    if (path === '/pipeline/runs')
+      return init?.method === 'POST' ? reply(routes.post) : reply({ runs: routes.list ?? [] });
     if (path === '/auth/resend-confirmation') return reply({});
     const id = path.replace('/pipeline/runs/', '');
     if (routes.runs && id in routes.runs) return reply(routes.runs[id]);
@@ -197,7 +204,7 @@ describe('PipelineDemo', () => {
   });
 
   it('retoma o run atual ao abrir a página e mostra a conversão em vez da escolha', async () => {
-    serve({ current: runView('r0'), runs: { r0: runView('r0') } });
+    serve({ list: [runView('r0')], runs: { r0: runView('r0') } });
     render(<PipelineDemo />);
     expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
     expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r0');
@@ -206,7 +213,7 @@ describe('PipelineDemo', () => {
   });
 
   it('run concluído volta a mostrar a escolha dos clipes', async () => {
-    serve({ current: runView('r0', 'ready'), runs: { r0: runView('r0', 'ready') } });
+    serve({ list: [runView('r0', 'ready')], runs: { r0: runView('r0', 'ready') } });
     render(<PipelineDemo />);
     expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(3);
@@ -218,7 +225,7 @@ describe('PipelineDemo', () => {
     mock.apiFetch.mockImplementation((path: string) => {
       if (path === '/me') return Promise.resolve(me);
       if (path === '/pipeline/status') return Promise.resolve(status);
-      if (path === '/pipeline/runs/current') return Promise.resolve(runView('r0'));
+      if (path === '/pipeline/runs') return Promise.resolve({ runs: [runView('r0')] });
       return Promise.resolve(runs[path.replace('/pipeline/runs/', '')]);
     });
     render(<PipelineDemo />);
@@ -235,7 +242,7 @@ describe('PipelineDemo', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       serve({
-        current: runView('r0'),
+        list: [runView('r0')],
         runs: { r0: { status: 503, code: 'internal', message: 'Fora do ar.' } },
       });
       render(<PipelineDemo />);
@@ -246,7 +253,7 @@ describe('PipelineDemo', () => {
       });
       const retry = screen.getByRole('button', { name: 'Tentar de novo' });
       const before = mock.apiFetch.mock.calls.length;
-      serve({ current: runView('r0'), runs: { r0: runView('r0') } });
+      serve({ list: [runView('r0')], runs: { r0: runView('r0') } });
       fireEvent.click(retry);
       expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
       expect(mock.apiFetch.mock.calls.length).toBeGreaterThan(before);
@@ -323,9 +330,8 @@ describe('PipelineDemo', () => {
         return ++statusCalls === 1
           ? Promise.resolve(STATUS)
           : Promise.reject({ status: 0, code: 'internal', message: 'Sem rede.' });
-      if (path === '/pipeline/runs/current') return Promise.resolve(null);
-      if (path === '/pipeline/runs' && init?.method === 'POST')
-        return Promise.resolve({ runId: 'r1' });
+      if (path === '/pipeline/runs')
+        return Promise.resolve(init?.method === 'POST' ? { runId: 'r1' } : { runs: [] });
       return Promise.resolve(runs[path.replace('/pipeline/runs/', '')]);
     });
     render(<PipelineDemo />);
@@ -403,7 +409,7 @@ describe('PipelineDemo', () => {
 
   it('erro ao acompanhar o run aparece em role=alert', async () => {
     serve({
-      current: runView('r0'),
+      list: [runView('r0')],
       runs: { r0: { status: 404, code: 'not_found', message: 'Conversão não encontrada.' } },
     });
     render(<PipelineDemo />);
@@ -427,7 +433,7 @@ describe('PipelineDemo', () => {
       r0: { status: 404, code: 'not_found', message: 'Conversão não encontrada.' },
     };
     serve({
-      current: runView('r0'),
+      list: [runView('r0')],
       runs,
       post: { status: 409, code: 'run_in_progress', message: 'Em andamento.', runId: 'r0' },
     });
@@ -441,7 +447,7 @@ describe('PipelineDemo', () => {
 
   it('sessão expirada durante o acompanhamento leva ao link para entrar', async () => {
     serve({
-      current: runView('r0'),
+      list: [runView('r0')],
       runs: { r0: { status: 401, code: 'unauthenticated', message: 'Entre.' } },
     });
     render(<PipelineDemo />);
@@ -449,5 +455,159 @@ describe('PipelineDemo', () => {
     expect(link.getAttribute('href')).toBe('/entrar?next=/pipeline');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+  });
+
+  describe('histórico "Suas conversões"', () => {
+    const at = (iso: string) => runTime(new Date(iso), new Date());
+    const ready = (id: string, clipSlug: string, createdAt: string, expired = false) =>
+      runView(id, 'ready', {
+        clipSlug,
+        createdAt,
+        readyAt: createdAt,
+        expired,
+        masterUrlPath: expired ? null : `m/demo-${id}/master.m3u8`,
+        renditions: [],
+      });
+    const history = () => within(screen.getByRole('region', { name: 'Suas conversões' }));
+    const items = () => history().getAllByRole('button');
+    const listCalls = () =>
+      mock.apiFetch.mock.calls.filter(([path, init]) => path === '/pipeline/runs' && !init).length;
+
+    const R2 = ready('r2', 'big-buck-bunny-clip', '2026-12-19T12:30:00.000Z');
+    const R1 = runView('r1', 'failed', {
+      clipSlug: 'sintel-clip',
+      createdAt: '2026-12-19T11:15:00.000Z',
+      error: 'tempo esgotado',
+    });
+    const R0 = ready('r0', 'tears-of-steel-clip', '2026-12-18T20:05:00.000Z', true);
+
+    it('sem conversões nas últimas 24 h, a seção não aparece', async () => {
+      serve({});
+      render(<PipelineDemo />);
+      await convertButton(0);
+      expect(screen.queryByRole('region', { name: 'Suas conversões' })).toBeNull();
+    });
+
+    it('lista clipe, horário e estado de cada run; o mais recente vem selecionado', async () => {
+      serve({ list: [R2, R1, R0] });
+      render(<PipelineDemo />);
+      expect(await screen.findByRole('heading', { name: 'Suas conversões' })).toBeTruthy();
+      expect(items().map((b) => b.textContent)).toEqual([
+        `Big Buck Bunny (clipe) · ${at(R2.createdAt)} · Pronto`,
+        `Sintel (clipe) · ${at(R1.createdAt)} · Falhou`,
+        `Tears of Steel (clipe) · ${at(R0.createdAt)} · Expirado`,
+      ]);
+      expect(items().map((b) => b.getAttribute('aria-current'))).toEqual(['true', null, null]);
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Big Buck Bunny (clipe)' }),
+      ).toBeTruthy();
+      expect(screen.getByTestId('player')).toBeTruthy();
+      // Runs finais vêm prontos da lista: nada a acompanhar.
+      expect(mock.apiFetch.mock.calls.some(([path]) => path.startsWith('/pipeline/runs/'))).toBe(
+        false,
+      );
+    });
+
+    it('escolher um item troca o raio-x e o player e marca o item escolhido', async () => {
+      serve({ list: [R2, R1, R0] });
+      render(<PipelineDemo />);
+      await screen.findByRole('heading', { name: 'Suas conversões' });
+      fireEvent.click(items()[1]!);
+      expect(screen.getByRole('heading', { level: 2, name: 'Sintel (clipe)' })).toBeTruthy();
+      expect(screen.queryByTestId('player')).toBeNull();
+      expect(screen.getByRole('alert').textContent).toBe('tempo esgotado');
+      expect(screen.getByRole('status').textContent).toBe('Estado da conversão: Falhou');
+      expect(items().map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true', null]);
+
+      fireEvent.click(items()[2]!);
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Tears of Steel (clipe)' }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('O vídeo convertido foi apagado; converta de novo para assistir.'),
+      ).toBeTruthy();
+      expect(screen.queryByTestId('player')).toBeNull();
+    });
+
+    it('run criado entra no topo da lista e fica selecionado', async () => {
+      serve({
+        list: [R2],
+        post: { runId: 'r3' },
+        runs: { r3: runView('r3', 'processing', { clipSlug: 'sintel-clip' }) },
+      });
+      render(<PipelineDemo />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Converter Sintel (clipe)' }));
+      await waitFor(() => expect(items()).toHaveLength(2));
+      expect(items()[0]!.textContent).toMatch(/^Sintel \(clipe\) · .* · Convertendo$/);
+      expect(items().map((b) => b.getAttribute('aria-current'))).toEqual(['true', null]);
+      expect(screen.getByRole('heading', { level: 2, name: 'Sintel (clipe)' })).toBeTruthy();
+      // A escolha some enquanto a conversão roda; o histórico continua.
+      expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+    });
+
+    it('com um run ativo, ver um antigo mantém o acompanhamento; ao terminar, a lista é atualizada', async () => {
+      const active = runView('r3', 'processing', { clipSlug: 'sintel-clip' });
+      const routes: Routes = { list: [active, R2], runs: { r3: active } };
+      serve(routes);
+      render(<PipelineDemo />);
+      await screen.findByRole('heading', { name: 'Suas conversões' });
+      fireEvent.click(items()[1]!);
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Big Buck Bunny (clipe)' }),
+      ).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+      expect(listCalls()).toBe(1);
+
+      const done = ready('r3', 'sintel-clip', active.createdAt);
+      routes.runs = { r3: done };
+      routes.list = [done, R2];
+      expect(
+        await history().findByRole(
+          'button',
+          { name: `Sintel (clipe) · ${at(done.createdAt)} · Pronto` },
+          { timeout: 3000 },
+        ),
+      ).toBeTruthy();
+      await waitFor(() => expect(listCalls()).toBe(2));
+      // O item escolhido continua o mesmo; a escolha de clipes volta.
+      expect(items().map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true']);
+      expect(screen.getAllByRole('button', { name: /^Converter/ }).length).toBeGreaterThan(0);
+    });
+
+    it('uma resposta atrasada do histórico não tira da lista o run criado depois', async () => {
+      const active = runView('r3', 'processing', { clipSlug: 'sintel-clip' });
+      const routes: Routes = { list: [active, R2], runs: { r3: active }, post: { runId: 'r4' } };
+      serve(routes);
+      const served = mock.apiFetch.getMockImplementation()!;
+      let releaseLate: () => void = () => undefined;
+      let listCall = 0;
+      mock.apiFetch.mockImplementation((path: string, init?: { method?: string }) => {
+        if (path !== '/pipeline/runs' || init?.method === 'POST') return served(path, init);
+        listCall += 1;
+        if (listCall !== 2) return served(path, init);
+        // A consulta disparada pelo fim do r3 só responde depois do run novo, sem ele.
+        const stale = { runs: [ready('r3', 'sintel-clip', active.createdAt), R2] };
+        return new Promise((resolve) => (releaseLate = () => resolve(stale)));
+      });
+      render(<PipelineDemo />);
+      await screen.findByRole('heading', { name: 'Suas conversões' });
+
+      routes.runs = { r3: ready('r3', 'sintel-clip', active.createdAt) };
+      await waitFor(() => expect(listCall).toBe(2), { timeout: 3000 });
+      const fresh = runView('r4', 'processing', {
+        clipSlug: 'tears-of-steel-clip',
+        createdAt: '2026-12-19T12:00:00.000Z',
+      });
+      routes.runs = { r4: fresh };
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Converter Tears of Steel (clipe)' }),
+      );
+      await waitFor(() => expect(items()).toHaveLength(3));
+
+      await act(async () => releaseLate());
+      expect(items()).toHaveLength(3);
+      expect(items()[0]!.textContent).toMatch(/^Tears of Steel \(clipe\) · .* · Convertendo$/);
+      expect(items()[0]!.getAttribute('aria-current')).toBe('true');
+    });
   });
 });
