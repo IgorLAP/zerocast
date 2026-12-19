@@ -12,10 +12,10 @@ describe('buildClipArgs', () => {
     expect(args[args.indexOf('-t') + 1]).toBe('30');
   });
 
-  it('reencoda em H.264/AAC com altura 1080 e faststart', () => {
+  it('reencoda em H.264/AAC com largura 1920 e faststart', () => {
     expect(args[args.indexOf('-c:v') + 1]).toBe('libx264');
     expect(args[args.indexOf('-c:a') + 1]).toBe('aac');
-    expect(args[args.indexOf('-vf') + 1]).toBe('scale=-2:1080');
+    expect(args[args.indexOf('-vf') + 1]).toBe('scale=1920:-2');
     expect(args[args.indexOf('-movflags') + 1]).toBe('+faststart');
     expect(args[args.indexOf('-pix_fmt') + 1]).toBe('yuv420p');
   });

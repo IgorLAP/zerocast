@@ -1,4 +1,4 @@
-/** Argumentos do ffmpeg para recortar um trecho e reencodar em H.264/AAC 1080p. */
+/** Argumentos do ffmpeg para recortar um trecho e reencodar em H.264/AAC com 1920 de largura (altura proporcional). */
 export function buildClipArgs(
   input: string,
   output: string,
@@ -19,7 +19,7 @@ export function buildClipArgs(
     '0:a:0?',
     '-sn',
     '-vf',
-    'scale=-2:1080',
+    'scale=1920:-2',
     '-c:v',
     'libx264',
     '-preset',
