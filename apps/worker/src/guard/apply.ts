@@ -26,6 +26,7 @@ export interface ApplyResult {
   locked: boolean;
   /** Esta execução ativou a trava. */
   newlyLocked: boolean;
+  /** Runs ativos falhados pela trava nesta execução. */
   failedRuns: number;
   /**
    * Runs mandados para a montagem do master: os que a varredura fechou agora e os que já tinham a
@@ -36,10 +37,10 @@ export interface ApplyResult {
 }
 
 /**
- * Aplica a decisão: snapshots (só de medição ok), contador de falhas e trava. Ao travar, grava a
- * trava primeiro (a API recusa runs novos na hora), falha os runs ativos e só então zera a
- * concorrência do worker; com a trava já ativa, reafirma a concorrência 0 a cada execução. Depois
- * varre os runs vencidos. Erros na Lambda do worker não interrompem o resto: sobem no fim, para a
+ * Aplica a decisão: snapshots (só de medição ok), contador de falhas e trava. Com a trava ativa
+ * (nova ou não), grava a trava primeiro (a API recusa runs novos na hora), falha os runs ativos e
+ * só então zera a concorrência do worker, tudo idempotente e repetido a cada execução. Depois
+ * varre os runs vencidos: com a trava ativa não sobra run ativo, então nada é montado. Erros na Lambda do worker não interrompem o resto: sobem no fim, para a
  * execução constar como falha.
  */
 export async function applyDecision(
@@ -65,7 +66,9 @@ export async function applyDecision(
 
   const { locked, wasLocked } = await writeLock(db, decision, now);
   const newlyLocked = locked && !wasLocked;
-  const failedRuns = newlyLocked ? await failActiveRuns(db, COST_LOCK_ERROR, now) : 0;
+  // A cada execução com a trava ativa, não só ao travar: pega o run que escapou (failActiveRuns
+  // que caiu depois da trava gravada, ou run que a API criou depois de ler a trava destravada).
+  const failedRuns = locked ? await failActiveRuns(db, COST_LOCK_ERROR, now) : 0;
   if (locked) await worker.block().catch((error: unknown) => errors.push(error));
 
   const closedNow = await markStaleRenditions(db, now, deps.workerTimeoutS);

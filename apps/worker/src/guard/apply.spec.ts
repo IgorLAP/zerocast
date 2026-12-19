@@ -7,7 +7,7 @@ import {
 } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
 import type pg from 'pg';
-import { NAMES, newRun, testDatabase } from '../../test/fakes.js';
+import { flakyDatabase, NAMES, newRun, testDatabase } from '../../test/fakes.js';
 import { resetDb } from '../../test/setup-db.js';
 import { FakeWorkerControl } from '../../test/guard-fakes.js';
 import { applyDecision, type ApplyDeps } from './apply.js';
@@ -114,15 +114,42 @@ describe('applyDecision', () => {
       expect(await getRun(runId)).toMatchObject({ status: 'failed', masterAssembledAt: null });
     });
 
-    it('já travado: falha os runs uma única vez, mantém o motivo e reafirma a concorrência 0', async () => {
+    it('já travado: falha de novo os runs ativos, mantém o motivo e reafirma a concorrência 0', async () => {
       await applyDecision(deps, ok, lock);
+      // Run que a API criou depois de ler a trava destravada, com a junção já fechada e sem master.
       const later = await newRun(db);
+      for (const name of NAMES) await startRendition(db, later, name, NOW);
+      for (const name of NAMES) await finishRendition(db, later, name, DONE, NOW);
       const result = await applyDecision(deps, ok, { ...lock, reason: 'outra cota' });
 
-      expect(result).toMatchObject({ locked: true, newlyLocked: false, failedRuns: 0 });
-      expect((await getRun(later)).status).toBe('queued');
+      expect(result).toMatchObject({ locked: true, newlyLocked: false, failedRuns: 1 });
+      expect(await getRun(later)).toMatchObject({
+        status: 'failed',
+        error: 'pausada pela trava de custo',
+        masterAssembledAt: null,
+      });
+      expect(worker.assembled).toEqual([]);
+      await expect(claimAssembly(db, later, NOW)).resolves.toBeNull();
       expect(await getLock()).toMatchObject({ locked: true, reason: LOCK_REASON });
       expect(worker.blocked).toBe(2);
+    });
+
+    it('trava gravada mas failActiveRuns caiu: a execução seguinte falha o run ativo', async () => {
+      const active = await newRun(db);
+      // 1º execute: gravação da trava; 2º: failActiveRuns.
+      const flaky = flakyDatabase(db, 'execute', 2);
+      flaky.arm();
+      await expect(applyDecision({ ...deps, db: flaky.db }, ok, lock)).rejects.toThrow(
+        'conexão com o banco perdida',
+      );
+      expect((await getLock()).locked).toBe(true);
+      expect((await getRun(active)).status).toBe('queued');
+
+      await applyDecision(deps, ok, { ...lock, reason: null });
+      expect(await getRun(active)).toMatchObject({
+        status: 'failed',
+        error: 'pausada pela trava de custo',
+      });
     });
 
     it('falha ao zerar a concorrência: a trava fica, a varredura roda e o erro sobe', async () => {
