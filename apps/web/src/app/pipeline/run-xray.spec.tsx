@@ -14,7 +14,7 @@ vi.mock('../../components/player/video-player', () => ({
   ),
 }));
 
-import { RunXray } from './run-xray';
+import { RunXray, runLabel } from './run-xray';
 
 const NAMES = ['360p', '480p', '720p', '1080p'] as const;
 
@@ -55,6 +55,24 @@ function rowOf(name: string): HTMLElement {
   return row;
 }
 
+describe('runLabel', () => {
+  it.each([
+    ['queued', 'Na fila'],
+    ['processing', 'Convertendo'],
+    ['ready', 'Pronto'],
+    ['failed', 'Falhou'],
+  ] as const)('%s → %s', (status, label) => {
+    expect(runLabel(run({ status }))).toBe(label);
+  });
+
+  it('pronto parcial conta as qualidades concluídas', () => {
+    const renditions = NAMES.map((n) =>
+      n === '1080p' ? rendition(n, { status: 'failed', error: 'x' }) : rendition(n),
+    );
+    expect(runLabel(run({ renditions }))).toBe('Pronto (3 de 4 qualidades)');
+  });
+});
+
 describe('RunXray', () => {
   beforeEach(() => vi.stubEnv('NEXT_PUBLIC_MEDIA_BASE_URL', 'https://m.ex'));
   afterEach(() => {
@@ -94,9 +112,7 @@ describe('RunXray', () => {
         })}
       />,
     );
-    const status = screen.getByRole('status');
-    expect(status.getAttribute('aria-live')).toBe('polite');
-    expect(status.textContent).toContain('Convertendo');
+    expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByText('Sintel (clipe)')).toBeTruthy();
     expect(within(rowOf('360p')).getByText('Concluída')).toBeTruthy();
     expect(within(rowOf('480p')).getByText('Convertendo')).toBeTruthy();
@@ -107,7 +123,6 @@ describe('RunXray', () => {
 
   it('pronto: métricas por qualidade, tempo total e o player sem gravar progresso', () => {
     render(<RunXray run={run()} />);
-    expect(screen.getByRole('status').textContent).toContain('Pronto');
     const row = within(rowOf('720p'));
     expect(row.getByText('0,8 s')).toBeTruthy();
     expect(row.getByText('12,3 s')).toBeTruthy();
@@ -140,7 +155,6 @@ describe('RunXray', () => {
         })}
       />,
     );
-    expect(screen.getByRole('status').textContent).toContain('Pronto (3 de 4 qualidades)');
     const row = within(rowOf('1080p'));
     expect(row.getByText('Falhou')).toBeTruthy();
     expect(row.getByText('Tempo esgotado na conversão.')).toBeTruthy();
@@ -158,7 +172,6 @@ describe('RunXray', () => {
         })}
       />,
     );
-    expect(screen.getByRole('status').textContent).toContain('Falhou');
     expect(screen.getByRole('alert').textContent).toBe('Nenhuma qualidade foi convertida.');
     expect(screen.queryByTestId('player')).toBeNull();
   });
@@ -195,7 +208,6 @@ describe('RunXray', () => {
         })}
       />,
     );
-    expect(screen.getByRole('status').textContent).toContain('Na fila');
     expect(within(rowOf('360p')).getAllByText('—')).toHaveLength(4);
   });
 

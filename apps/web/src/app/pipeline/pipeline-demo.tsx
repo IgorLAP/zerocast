@@ -12,7 +12,7 @@ import {
 } from '../../lib/api/pipeline';
 import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
 import { hasSessionHint } from '../../lib/session-hint';
-import { RunXray } from './run-xray';
+import { RunXray, runLabel } from './run-xray';
 import { isActiveRun, usePipelineRun } from './use-pipeline-run';
 
 const LOGIN_HREF = '/entrar?next=/pipeline';
@@ -40,7 +40,8 @@ export function PipelineDemo() {
   const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [resendError, setResendError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
-  const { run, error: trackError } = usePipelineRun(runId);
+  const tracked = usePipelineRun(runId);
+  const { run } = tracked;
 
   useEffect(() => {
     if (!hasSessionHint()) {
@@ -70,8 +71,11 @@ export function PipelineDemo() {
       setStatus((s) => ({ ...s, dailyRemaining: Math.max(0, s.dailyRemaining - 1) }));
     } catch (e) {
       const activeRunId = hasCode(e, 'run_in_progress') ? runIdOf(e) : null;
-      if (activeRunId) setRunId(activeRunId);
-      else if (hasCode(e, 'cost_lock')) setStatus((s) => ({ ...s, locked: true }));
+      if (activeRunId) {
+        setRunId(activeRunId);
+        // Mesmo run já acompanhado (ex.: o polling parou num erro): consulta de novo.
+        if (activeRunId === runId) tracked.restart();
+      } else if (hasCode(e, 'cost_lock')) setStatus((s) => ({ ...s, locked: true }));
       else if (hasCode(e, 'daily_quota')) setStatus((s) => ({ ...s, dailyRemaining: 0 }));
       else setConvertError(errorMessage(e));
     } finally {
@@ -114,7 +118,8 @@ export function PipelineDemo() {
       </p>
     );
   }
-  if (load.kind === 'visitor') {
+  // Sessão que expira durante o acompanhamento cai na mesma tela do visitante.
+  if (load.kind === 'visitor' || tracked.unauthenticated) {
     return (
       <div>
         {intro}
@@ -146,7 +151,7 @@ export function PipelineDemo() {
 
   const canConvert = !status.locked && status.dailyRemaining > 0;
   // Enquanto o run acompanhado não chega a um estado final, não há o que converter.
-  const tracking = runId !== null && !trackError && (run === null || isActiveRun(run));
+  const tracking = runId !== null && !tracked.stopped && (run === null || isActiveRun(run));
   const notice = status.locked ? LOCK_NOTICE : status.dailyRemaining <= 0 ? QUOTA_NOTICE : null;
 
   return (
@@ -156,12 +161,12 @@ export function PipelineDemo() {
       <ul className="clip-list">
         {demoClips.map((clip) => (
           <li key={clip.slug}>
-            <span id={`clip-${clip.slug}`}>{clip.title}</span>
+            <span>{clip.title}</span>
             <span className="muted">{clip.durationSeconds} s</span>
             {canConvert && (
               <button
                 type="button"
-                aria-describedby={`clip-${clip.slug}`}
+                aria-label={`Converter ${clip.title}`}
                 disabled={busy || tracking}
                 onClick={() => convert(clip.slug)}
               >
@@ -176,11 +181,15 @@ export function PipelineDemo() {
           {convertError}
         </p>
       )}
-      {trackError && (
+      {tracked.error && (
         <p role="alert" className="form-error">
-          {trackError}
+          {tracked.error}
         </p>
       )}
+      {/* Sempre montada, para anunciar já o primeiro estado; só o estado geral, não cada consulta. */}
+      <p role="status" aria-live="polite">
+        {run ? `Estado da conversão: ${runLabel(run)}` : ''}
+      </p>
       {run && <RunXray run={run} />}
     </div>
   );

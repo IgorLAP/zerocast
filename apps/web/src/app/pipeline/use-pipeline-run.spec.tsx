@@ -41,7 +41,12 @@ describe('usePipelineRun', () => {
   it('sem runId não busca nada', async () => {
     const { result } = renderHook(() => usePipelineRun(null));
     await flush();
-    expect(result.current).toEqual({ run: null, error: null });
+    expect(result.current).toMatchObject({
+      run: null,
+      error: null,
+      stopped: false,
+      unauthenticated: false,
+    });
     expect(fetchPipelineRun).not.toHaveBeenCalled();
   });
 
@@ -87,11 +92,16 @@ describe('usePipelineRun', () => {
     expect(fetchPipelineRun).toHaveBeenCalledTimes(1);
   });
 
-  it('erro na consulta vira mensagem e encerra o polling', async () => {
+  it('erro definitivo (404) vira mensagem e encerra o polling', async () => {
     fetchPipelineRun.mockRejectedValue({ status: 404, code: 'not_found', message: 'Sumiu.' });
     const { result } = renderHook(() => usePipelineRun('r1'));
     await flush();
-    expect(result.current).toEqual({ run: null, error: 'Sumiu.' });
+    expect(result.current).toMatchObject({
+      run: null,
+      error: 'Sumiu.',
+      stopped: true,
+      unauthenticated: false,
+    });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
@@ -109,6 +119,62 @@ describe('usePipelineRun', () => {
     });
     expect(result.current.run?.status).toBe('processing');
     expect(result.current.error).toBe('Sem rede.');
+    expect(result.current.stopped).toBe(false);
+  });
+
+  it('erro transitório (rede ou 5xx) segue consultando e se recupera', async () => {
+    fetchPipelineRun
+      .mockRejectedValueOnce({ status: 0, code: 'internal', message: 'Sem rede.' })
+      .mockRejectedValueOnce({ status: 502, code: 'internal', message: 'Fora do ar.' })
+      .mockResolvedValueOnce(view('processing'))
+      .mockResolvedValueOnce(view('ready'));
+    const { result } = renderHook(() => usePipelineRun('r1'));
+    await flush();
+    expect(result.current.error).toBe('Sem rede.');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(result.current.error).toBe('Fora do ar.');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(result.current).toMatchObject({ error: null, stopped: false });
+    expect(result.current.run?.status).toBe('processing');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(result.current.run?.status).toBe('ready');
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(4);
+  });
+
+  it('401 encerra o polling e sinaliza sessão expirada', async () => {
+    fetchPipelineRun.mockRejectedValue({ status: 401, code: 'unauthenticated', message: 'Entre.' });
+    const { result } = renderHook(() => usePipelineRun('r1'));
+    await flush();
+    expect(result.current).toMatchObject({ stopped: true, unauthenticated: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('restart retoma o polling do mesmo run depois de parar', async () => {
+    fetchPipelineRun
+      .mockRejectedValueOnce({ status: 404, code: 'not_found', message: 'Sumiu.' })
+      .mockResolvedValueOnce(view('processing'))
+      .mockResolvedValueOnce(view('ready'));
+    const { result } = renderHook(() => usePipelineRun('r1'));
+    await flush();
+    expect(result.current.stopped).toBe(true);
+    act(() => result.current.restart());
+    await flush();
+    expect(result.current).toMatchObject({ error: null, stopped: false });
+    expect(result.current.run?.status).toBe('processing');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(result.current.run?.status).toBe('ready');
+    expect(fetchPipelineRun).toHaveBeenCalledTimes(3);
   });
 
   it('trocar de runId descarta o run anterior', async () => {

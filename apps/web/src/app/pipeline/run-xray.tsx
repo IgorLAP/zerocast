@@ -36,14 +36,18 @@ function size(bytes: number | null): string {
   return `${decimal.format(bytes / 1_000_000)} MB`;
 }
 
-function runLabel(run: PipelineRunView): string {
+/** Estado geral do run em pt-BR ("Pronto (3 de 4 qualidades)" no pronto parcial). */
+export function runLabel(run: PipelineRunView): string {
   const total = run.renditions.length;
   const done = run.renditions.filter((r) => r.status === 'done').length;
   if (run.status === 'ready' && done < total) return `Pronto (${done} de ${total} qualidades)`;
   return RUN_LABELS[run.status];
 }
 
-/** Raio-x de um run: estado geral, métricas por qualidade e, quando pronto, o player. */
+/**
+ * Raio-x de um run: métricas por qualidade e, quando pronto, o player.
+ * O estado geral é anunciado pela região viva persistente de `PipelineDemo`.
+ */
 export function RunXray({ run }: { run: PipelineRunView }) {
   const clip = getDemoClip(run.clipSlug);
   const title = clip?.title ?? run.clipSlug;
@@ -56,10 +60,6 @@ export function RunXray({ run }: { run: PipelineRunView }) {
   return (
     <section className="xray" aria-labelledby="xray-title">
       <h2 id="xray-title">{title}</h2>
-      {/* Só o estado geral fica na região viva: as métricas mudam a cada consulta. */}
-      <p role="status" aria-live="polite" className="xray-status">
-        Estado: {runLabel(run)}
-      </p>
       {run.status === 'failed' && (
         <p role="alert" className="form-error">
           {run.error ?? 'A conversão falhou.'}
