@@ -24,7 +24,7 @@ Resumo do estado:
 | 2. Cloudflare (regras atuais do bucket, token do Terraform, token R2 do worker, token de análise) | Igor | feito em 2026-12-19 |
 | 3. Parâmetros SSM em `/zerocast/worker/` e `/zerocast/guard/` | Igor | feito em 2026-12-19 |
 | 4. Layer do FFmpeg (zip) | Igor | feito em 2026-12-19 (7.0.2, `md5sum` OK, 51.062.405 bytes) |
-| 5. Clipes de demonstração (`media:clip`) | Igor | pendente |
+| 5. Clipes de demonstração (`media:clip`) | Igor | feito em 2026-12-19 |
 | 6. Build, `terraform plan/apply` e conferência no console | Igor | pendente |
 | 7. Merge e deploy | Igor | pendente |
 | 8. Verificação em produção | Igor | pendente |
@@ -239,9 +239,9 @@ pnpm media:clip "<caminho>/tears_of_steel_1080p.mov"  tears-of-steel-clip <iníc
 
 | Clipe | Arquivo de origem | Início (s) | Duração (s) |
 |---|---|---|---|
-| `big-buck-bunny-clip` | | | 30 |
-| `sintel-clip` | | | 30 |
-| `tears-of-steel-clip` | | | 30 |
+| `big-buck-bunny-clip` | `bbb_sunflower_1080p_30fps_normal.mp4` | 420 | 30 |
+| `sintel-clip` | `Sintel.2010.1080p.mkv` | 305 | 30 |
+| `tears-of-steel-clip` | `tears_of_steel_1080p.mov` | 365 | 30 |
 
 Os clipes ficam fora das regras de expiração (`demo/sources/` não casa com `demo/runs/` nem com `m/demo-`).
 
