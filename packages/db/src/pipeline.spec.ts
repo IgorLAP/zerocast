@@ -8,6 +8,7 @@ import {
   failActiveRuns,
   failRun,
   failStaleRendition,
+  failStuckAssemblies,
   finishRendition,
   markStaleRenditions,
   startRendition,
@@ -295,6 +296,53 @@ describe('pipeline', () => {
         shouldAssemble: false,
       });
       expect((await getRendition(runId, '360p')).status).toBe('queued');
+    });
+  });
+
+  describe('failStuckAssemblies', () => {
+    async function claimedAt(at: Date): Promise<string> {
+      const runId = await newRun();
+      await startAll(runId);
+      for (const name of NAMES) await finishRendition(db, runId, name, DONE, at);
+      await claimAssembly(db, runId, at);
+      return runId;
+    }
+
+    it('falha o run com o master reservado há mais de 15 min e nunca fechado', async () => {
+      const stuck = await claimedAt(new Date(NOW.getTime() - 16 * 60_000));
+      const recent = await claimedAt(new Date(NOW.getTime() - 14 * 60_000));
+      const closed = await claimedAt(new Date(NOW.getTime() - 60 * 60_000));
+      await completeRun(db, closed, 4, NOW);
+
+      await expect(failStuckAssemblies(db, NOW)).resolves.toBe(1);
+
+      expect(await getRun(stuck)).toMatchObject({ status: 'failed', error: 'tempo esgotado' });
+      expect((await getRun(recent)).status).toBe('processing');
+      expect((await getRun(closed)).status).toBe('ready');
+      await expect(failStuckAssemblies(db, NOW)).resolves.toBe(0);
+    });
+
+    it('falha também as renditions não finais do run preso', async () => {
+      const at = new Date(NOW.getTime() - 16 * 60_000);
+      const runId = await newRun();
+      await db
+        .update(pipelineRuns)
+        .set({ status: 'processing', masterAssembledAt: at })
+        .where(eq(pipelineRuns.id, runId));
+
+      await expect(failStuckAssemblies(db, NOW)).resolves.toBe(1);
+
+      expect(await getRendition(runId, '720p')).toMatchObject({
+        status: 'failed',
+        error: 'tempo esgotado',
+        finishedAt: NOW,
+      });
+    });
+
+    it('não toca em run sem master reservado', async () => {
+      const runId = await newRun(new Date(NOW.getTime() - 60 * 60_000));
+      await expect(failStuckAssemblies(db, NOW)).resolves.toBe(0);
+      expect((await getRun(runId)).status).toBe('queued');
     });
   });
 

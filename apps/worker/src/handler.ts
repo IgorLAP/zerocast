@@ -1,8 +1,7 @@
-import { createPool, schema } from '@zerocast/db';
 import { LADDER, probe, type RenditionName } from '@zerocast/hls';
-import { drizzle } from 'drizzle-orm/node-postgres';
 import { tmpdir } from 'node:os';
 import { assembleRun } from './assemble.js';
+import { connectDatabase, initOnce } from './bootstrap.js';
 import { loadConfig } from './config.js';
 import { convertRendition, type ConvertDeps } from './convert.js';
 import { createEncoder } from './ffmpeg.js';
@@ -42,22 +41,10 @@ export function createHandler(getDeps: () => Promise<ConvertDeps>) {
   };
 }
 
-/** Teto de cada tentativa de conexão com o banco, como na API. */
-const CONNECT_TIMEOUT_MS = 3000;
-
 async function bootstrap(): Promise<ConvertDeps> {
   const config = await loadConfig();
-  const pool = createPool(
-    {
-      connectionString: config.databaseUrl,
-      max: 1,
-      ssl: config.databaseUrl.includes('sslmode=require') ? true : undefined,
-      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
-    },
-    console,
-  );
   return {
-    db: drizzle(pool, { schema }),
+    db: connectDatabase(config.databaseUrl),
     storage: createR2Storage(createR2Client(config.r2), config.r2.bucket),
     encoder: createEncoder(config.ffmpegPath),
     probe: (file) => probe(file, config.ffprobePath),
@@ -66,19 +53,4 @@ async function bootstrap(): Promise<ConvertDeps> {
   };
 }
 
-// Uma única promessa: invocações na partida a frio esperam a mesma inicialização.
-let ready: Promise<ConvertDeps> | undefined;
-
-function getReady(): Promise<ConvertDeps> {
-  if (!ready) {
-    const attempt = bootstrap();
-    ready = attempt;
-    // Falha na inicialização: libera para a próxima invocação tentar de novo.
-    attempt.catch(() => {
-      if (ready === attempt) ready = undefined;
-    });
-  }
-  return ready;
-}
-
-export const handler = createHandler(getReady);
+export const handler = createHandler(initOnce(bootstrap));

@@ -1,0 +1,11 @@
+[
+  {
+    "$metadata": { "httpStatusCode": 200 },
+    "QueueUrls": ["https://sqs.us-east-1.amazonaws.com/123456789012/zerocast-emails"],
+    "NextToken": "pagina-2"
+  },
+  {
+    "$metadata": { "httpStatusCode": 200 },
+    "QueueUrls": ["https://sqs.us-east-1.amazonaws.com/123456789012/zerocast-emails-dlq"]
+  }
+]

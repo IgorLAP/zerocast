@@ -14,8 +14,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outRoot = resolve(root, 'dist/lambda');
 const MAX_BYTES = 10 * 1024 * 1024;
 
-/** Um zip por função; a guard entra aqui como segunda entrada. */
-const ENTRIES = [{ name: 'worker', entry: 'src/handler.ts' }];
+/** Um zip por função: cada Lambda leva só o próprio código (a guard não carrega FFmpeg nem S3). */
+const ENTRIES = [
+  { name: 'worker', entry: 'src/handler.ts' },
+  { name: 'guard', entry: 'src/guard/handler.ts' },
+];
 
 await rm(outRoot, { recursive: true, force: true });
 

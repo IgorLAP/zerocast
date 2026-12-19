@@ -14,7 +14,7 @@ export interface WorkerConfig {
   ffprobePath: string;
 }
 
-type Env = Record<string, string | undefined>;
+export type Env = Record<string, string | undefined>;
 
 const REQUIRED = [
   'DATABASE_URL',
@@ -45,11 +45,18 @@ export function parseConfig(env: Env): WorkerConfig {
 }
 
 /** Com `SSM_PREFIX`, os parâmetros do SSM sob o prefixo completam (e sobrepõem) o ambiente. */
+export async function withSsmSecrets(
+  env: Env,
+  loadSecrets: (prefix: string) => Promise<Record<string, string>>,
+): Promise<Env> {
+  const prefix = env['SSM_PREFIX'];
+  const secrets = prefix ? await loadSecrets(prefix) : {};
+  return { ...env, ...secrets };
+}
+
 export async function loadConfig(
   env: Env = process.env,
   loadSecrets: (prefix: string) => Promise<Record<string, string>> = loadSecretsFromSsm,
 ): Promise<WorkerConfig> {
-  const prefix = env['SSM_PREFIX'];
-  const secrets = prefix ? await loadSecrets(prefix) : {};
-  return parseConfig({ ...env, ...secrets });
+  return parseConfig(await withSsmSecrets(env, loadSecrets));
 }

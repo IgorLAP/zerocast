@@ -1,0 +1,47 @@
+{
+  "zerocast-worker/Invocations": {
+    "Label": "Invocations",
+    "Datapoints": [
+      { "Timestamp": "2026-12-01T00:00:00Z", "Sum": 40, "Unit": "Count" },
+      { "Timestamp": "2026-12-02T00:00:00Z", "Sum": 8, "Unit": "Count" }
+    ]
+  },
+  "zerocast-worker/Duration": {
+    "Label": "Duration",
+    "Datapoints": [
+      { "Timestamp": "2026-12-01T00:00:00Z", "Sum": 1500000, "Unit": "Milliseconds" },
+      { "Timestamp": "2026-12-02T00:00:00Z", "Sum": 300000, "Unit": "Milliseconds" }
+    ]
+  },
+  "zerocast-api/Invocations": {
+    "Label": "Invocations",
+    "Datapoints": [{ "Timestamp": "2026-12-01T00:00:00Z", "Sum": 1200, "Unit": "Count" }]
+  },
+  "zerocast-api/Duration": {
+    "Label": "Duration",
+    "Datapoints": [{ "Timestamp": "2026-12-01T00:00:00Z", "Sum": 96000, "Unit": "Milliseconds" }]
+  },
+  "zerocast-emails/NumberOfMessagesSent": {
+    "Label": "NumberOfMessagesSent",
+    "Datapoints": [{ "Timestamp": "2026-12-01T00:00:00Z", "Sum": 30, "Unit": "Count" }]
+  },
+  "zerocast-emails/NumberOfMessagesReceived": {
+    "Label": "NumberOfMessagesReceived",
+    "Datapoints": [{ "Timestamp": "2026-12-01T00:00:00Z", "Sum": 31, "Unit": "Count" }]
+  },
+  "zerocast-emails/NumberOfMessagesDeleted": {
+    "Label": "NumberOfMessagesDeleted",
+    "Datapoints": [{ "Timestamp": "2026-12-01T00:00:00Z", "Sum": 30, "Unit": "Count" }]
+  },
+  "zerocast-emails/NumberOfEmptyReceives": {
+    "Label": "NumberOfEmptyReceives",
+    "Datapoints": [
+      { "Timestamp": "2026-12-01T00:00:00Z", "Sum": 25000, "Unit": "Count" },
+      { "Timestamp": "2026-12-02T00:00:00Z", "Sum": 4000, "Unit": "Count" }
+    ]
+  },
+  "zerocast-emails-dlq/NumberOfEmptyReceives": {
+    "Label": "NumberOfEmptyReceives",
+    "Datapoints": [{ "Timestamp": "2026-12-01T00:00:00Z", "Sum": 9, "Unit": "Count" }]
+  }
+}

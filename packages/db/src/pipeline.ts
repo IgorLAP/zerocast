@@ -13,6 +13,7 @@ import { pipelineRenditions, pipelineRuns } from './schema.js';
 /** Quantidade de renditions de um run: a junção fecha quando `finishedCount` chega aqui. */
 const RENDITIONS_PER_RUN = 4;
 const QUEUED_TIMEOUT_MS = 15 * 60_000;
+const ASSEMBLY_TIMEOUT_MS = 15 * 60_000;
 const PROCESSING_GRACE_S = 60;
 const STALE_ERROR = 'tempo esgotado';
 const NO_RENDITION_ERROR = 'nenhuma qualidade foi convertida';
@@ -236,12 +237,37 @@ export async function markStaleRenditions(
 
 /**
  * Runs `queued`/`processing` → `failed` com `reason`, e as renditions não finais deles também.
- * Trava os runs em ordem de id, para duas varreduras simultâneas não entrarem em deadlock.
  */
-export async function failActiveRuns(db: Database, reason: string, now: Date): Promise<number> {
+export function failActiveRuns(db: Database, reason: string, now: Date): Promise<number> {
+  return failRunsWhere(db, sql`true`, reason, now);
+}
+
+/**
+ * Master reservado (`masterAssembledAt`) há mais de 15 min com o run ainda ativo: a montagem caiu
+ * antes de `completeRun`/`failRun` (queda do banco). O run e as renditions não finais viram
+ * `failed` com "tempo esgotado".
+ */
+export function failStuckAssemblies(db: Database, now: Date): Promise<number> {
+  const cutoff = new Date(now.getTime() - ASSEMBLY_TIMEOUT_MS);
+  return failRunsWhere(db, sql`master_assembled_at < ${cutoff}`, STALE_ERROR, now);
+}
+
+/**
+ * Runs ativos que satisfazem `condition` → `failed` com `reason`, num só comando, junto com as
+ * renditions não finais. Trava os runs em ordem de id, para duas varreduras simultâneas não
+ * entrarem em deadlock. Devolve quantos runs falharam.
+ */
+async function failRunsWhere(
+  db: Database,
+  condition: SQL,
+  reason: string,
+  now: Date,
+): Promise<number> {
   const { rows } = await db.execute<{ count: number }>(sql`
     WITH target AS (
-      SELECT id FROM pipeline_runs WHERE status IN ('queued', 'processing') ORDER BY id FOR UPDATE
+      SELECT id FROM pipeline_runs
+      WHERE status IN ('queued', 'processing') AND ${condition}
+      ORDER BY id FOR UPDATE
     ), failed AS (
       UPDATE pipeline_runs SET status = 'failed', error = ${reason}
       WHERE id IN (SELECT id FROM target) AND status IN ('queued', 'processing')

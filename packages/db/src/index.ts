@@ -8,6 +8,7 @@ export {
   completeRun,
   failActiveRuns,
   failRun,
+  failStuckAssemblies,
   finishRendition,
   markStaleRenditions,
   startRendition,
