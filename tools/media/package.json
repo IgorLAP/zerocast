@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1185.0",
+    "@zerocast/catalog": "workspace:*",
     "@zerocast/hls": "workspace:*",
     "tslib": "^2.3.0"
   }

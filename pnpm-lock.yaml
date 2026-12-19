@@ -302,6 +302,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1185.0
         version: 3.1185.0
+      '@zerocast/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
       '@zerocast/hls':
         specifier: workspace:*
         version: link:../../packages/hls
