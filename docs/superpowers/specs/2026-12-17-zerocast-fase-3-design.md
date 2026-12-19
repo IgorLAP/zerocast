@@ -176,3 +176,7 @@ Conforme o padrão local do projeto: na API, controller + DTO `class-validator` 
 
 ## 8. Fica com o construtor
 Nomes de pacotes, tabelas e rotas; memória e timeout do worker dentro do orçamento; recorte exato dos clipes; textos finais das telas (pt-BR, tom das telas atuais); como simular o worker no e2e; código HTTP exato da trava.
+
+## 9. Mudanças após o deploy (2026-12-19)
+- **Limite de 3 conversões por conta por dia (UTC)**, além da cota global de 20: sem ele, uma conta sozinha gastava as 20 conversões do dia e tirava a demonstração de todo mundo. Runs falhos contam, como na cota global. Resposta: 429 `account_daily_quota`; o `GET /pipeline/status` passa a trazer `accountRemaining` (`null` para visitante).
+- **Cada clipe uma vez por dia por conta:** com um run `ready` do mesmo clipe hoje, um novo POST responde 409 `clip_already_converted`; um run falho não bloqueia a nova tentativa (e conta no limite de 3). Motivo: converter de novo o mesmo clipe não mostra nada novo e só gasta a cota. O status traz `convertedToday`, e a página marca o clipe como "Convertido hoje". Ordem das checagens: trava de custo, run ativo, clipe já convertido, limite da conta, cota global.

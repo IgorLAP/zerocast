@@ -14,6 +14,8 @@ import { PipelineDemo } from './pipeline-demo';
 const LOCK_NOTICE =
   'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
 const QUOTA_NOTICE = 'As conversões de hoje acabaram; volte amanhã.';
+const ACCOUNT_NOTICE = 'Você já usou as 3 conversões de hoje; volte amanhã.';
+const STATUS = { locked: false, dailyRemaining: 5, accountRemaining: 3, convertedToday: [] };
 
 const me = { id: 'u1', email: 'ana@example.com', role: 'user', emailConfirmed: true };
 
@@ -60,8 +62,7 @@ function serve(routes: Routes) {
       : Promise.resolve(value);
   mock.apiFetch.mockImplementation((path: string, init?: { method?: string }) => {
     if (path === '/me') return reply(routes.me ?? me);
-    if (path === '/pipeline/status')
-      return reply(routes.status ?? { locked: false, dailyRemaining: 5 });
+    if (path === '/pipeline/status') return reply(routes.status ?? STATUS);
     if (path === '/pipeline/runs/current') return reply(routes.current ?? null);
     if (path === '/pipeline/runs' && init?.method === 'POST') return reply(routes.post);
     if (path === '/auth/resend-confirmation') return reply({});
@@ -157,17 +158,42 @@ describe('PipelineDemo', () => {
   });
 
   it('trava ativa mostra o aviso exato e nenhum botão', async () => {
-    serve({ status: { locked: true, dailyRemaining: 5 } });
+    serve({ status: { ...STATUS, locked: true } });
     render(<PipelineDemo />);
     expect(await screen.findByText(LOCK_NOTICE)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
   });
 
   it('cota do dia esgotada avisa e não oferece conversão', async () => {
-    serve({ status: { locked: false, dailyRemaining: 0 } });
+    serve({ status: { ...STATUS, dailyRemaining: 0 } });
     render(<PipelineDemo />);
     expect(await screen.findByText(QUOTA_NOTICE)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+  });
+
+  it('mostra quantas conversões a conta ainda tem hoje', async () => {
+    serve({ status: { ...STATUS, accountRemaining: 2 } });
+    render(<PipelineDemo />);
+    expect(await screen.findByText('Você ainda tem 2 conversões hoje.')).toBeTruthy();
+  });
+
+  it('conta sem conversões no dia mostra o aviso próprio e nenhum botão', async () => {
+    serve({ status: { ...STATUS, accountRemaining: 0 } });
+    render(<PipelineDemo />);
+    expect(await screen.findByText(ACCOUNT_NOTICE)).toBeTruthy();
+    expect(screen.queryByText(QUOTA_NOTICE)).toBeNull();
+    expect(screen.queryByText(/Você ainda tem/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+  });
+
+  it('clipe convertido hoje mostra "Convertido hoje" com o botão desativado', async () => {
+    serve({ status: { ...STATUS, convertedToday: ['sintel-clip'] } });
+    render(<PipelineDemo />);
+    const done = await screen.findByRole('button', { name: 'Sintel (clipe): convertido hoje' });
+    expect(done.textContent).toBe('Convertido hoje');
+    expect((done as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Converter Sintel (clipe)' })).toBeNull();
   });
 
   it('retoma o run atual ao abrir a página e mostra a conversão em vez da escolha', async () => {
@@ -187,7 +213,7 @@ describe('PipelineDemo', () => {
   });
 
   it('run que falha pela trava busca o status de novo e mostra o aviso de trava', async () => {
-    let status = { locked: false, dailyRemaining: 5 };
+    let status = STATUS;
     const runs: Record<string, unknown> = { r0: runView('r0') };
     mock.apiFetch.mockImplementation((path: string) => {
       if (path === '/me') return Promise.resolve(me);
@@ -198,7 +224,7 @@ describe('PipelineDemo', () => {
     render(<PipelineDemo />);
     expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
     expect(screen.queryByText(LOCK_NOTICE)).toBeNull();
-    status = { locked: true, dailyRemaining: 5 };
+    status = { ...STATUS, locked: true };
     runs.r0 = { ...runView('r0', 'failed'), error: 'Demonstração pausada pela trava de custo.' };
     expect(await screen.findByText(LOCK_NOTICE, {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
@@ -244,13 +270,77 @@ describe('PipelineDemo', () => {
 
   it('a última conversão do dia passa a mostrar o aviso de cota', async () => {
     serve({
-      status: { locked: false, dailyRemaining: 1 },
+      status: { ...STATUS, dailyRemaining: 1 },
       post: { runId: 'r1' },
-      runs: { r1: runView('r1', 'ready') },
+      runs: { r1: runView('r1') },
     });
     render(<PipelineDemo />);
     fireEvent.click(await convertButton(0));
     expect(await screen.findByText(QUOTA_NOTICE)).toBeTruthy();
+  });
+
+  it('converter desconta uma conversão da conta', async () => {
+    serve({ post: { runId: 'r1' }, runs: { r1: runView('r1') } });
+    render(<PipelineDemo />);
+    expect(await screen.findByText('Você ainda tem 3 conversões hoje.')).toBeTruthy();
+    fireEvent.click(await convertButton(0));
+    expect(await screen.findByText('Você ainda tem 2 conversões hoje.')).toBeTruthy();
+  });
+
+  it('run criado que já chega pronto na primeira consulta marca o clipe como convertido', async () => {
+    const routes: Routes = { post: { runId: 'r1' }, runs: { r1: runView('r1', 'ready') } };
+    serve(routes);
+    render(<PipelineDemo />);
+    const button = await convertButton(1);
+    // Daqui em diante o servidor já conta o run criado.
+    routes.status = { ...STATUS, accountRemaining: 2, convertedToday: ['sintel-clip'] };
+    fireEvent.click(button);
+    expect(
+      await screen.findByRole('button', { name: 'Sintel (clipe): convertido hoje' }),
+    ).toBeTruthy();
+  });
+
+  it('a última conversão da conta passa a mostrar o aviso da conta', async () => {
+    serve({
+      status: { ...STATUS, accountRemaining: 1 },
+      post: { runId: 'r1' },
+      runs: { r1: runView('r1') },
+    });
+    render(<PipelineDemo />);
+    expect(await screen.findByText('Você ainda tem 1 conversão hoje.')).toBeTruthy();
+    fireEvent.click(await convertButton(0));
+    expect(await screen.findByText(ACCOUNT_NOTICE)).toBeTruthy();
+    expect(screen.queryByText(QUOTA_NOTICE)).toBeNull();
+  });
+
+  it('run que fica pronto marca o clipe como convertido hoje', async () => {
+    const runs: Record<string, unknown> = { r1: runView('r1') };
+    let statusCalls = 0;
+    mock.apiFetch.mockImplementation((path: string, init?: { method?: string }) => {
+      if (path === '/me') return Promise.resolve(me);
+      // A consulta depois do run falha: a marcação vem do próprio run pronto.
+      if (path === '/pipeline/status')
+        return ++statusCalls === 1
+          ? Promise.resolve(STATUS)
+          : Promise.reject({ status: 0, code: 'internal', message: 'Sem rede.' });
+      if (path === '/pipeline/runs/current') return Promise.resolve(null);
+      if (path === '/pipeline/runs' && init?.method === 'POST')
+        return Promise.resolve({ runId: 'r1' });
+      return Promise.resolve(runs[path.replace('/pipeline/runs/', '')]);
+    });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(1));
+    expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
+    runs.r1 = runView('r1', 'ready');
+    expect(
+      await screen.findByRole(
+        'button',
+        { name: 'Sintel (clipe): convertido hoje' },
+        { timeout: 3000 },
+      ),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(2);
+    expect(statusCalls).toBe(2);
   });
 
   it('POST 409 passa a acompanhar o runId devolvido', async () => {
@@ -278,6 +368,27 @@ describe('PipelineDemo', () => {
     render(<PipelineDemo />);
     fireEvent.click(await convertButton(0));
     expect(await screen.findByText(QUOTA_NOTICE)).toBeTruthy();
+  });
+
+  it('limite da conta atingido no POST mostra o aviso da conta', async () => {
+    serve({ post: { status: 429, code: 'account_daily_quota', message: 'Acabou.' } });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(0));
+    expect(await screen.findByText(ACCOUNT_NOTICE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('clipe já convertido no POST passa a mostrar "Convertido hoje"', async () => {
+    serve({ post: { status: 409, code: 'clip_already_converted', message: 'Já convertido.' } });
+    render(<PipelineDemo />);
+    fireEvent.click(await convertButton(2));
+    const done = await screen.findByRole('button', {
+      name: 'Tears of Steel (clipe): convertido hoje',
+    });
+    expect((done as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('outro erro no POST aparece em role=alert e libera os botões', async () => {

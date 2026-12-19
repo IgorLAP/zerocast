@@ -20,12 +20,19 @@ const LOGIN_HREF = '/entrar?next=/pipeline';
 const LOCK_NOTICE =
   'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
 const QUOTA_NOTICE = 'As conversões de hoje acabaram; volte amanhã.';
+const ACCOUNT_NOTICE = 'Você já usou as 3 conversões de hoje; volte amanhã.';
 
 type Load =
   | { kind: 'loading' }
   | { kind: 'visitor' }
   | { kind: 'error'; message: string }
   | { kind: 'member'; me: Me };
+
+function withConverted(status: PipelineStatusView, clipSlug: string): PipelineStatusView {
+  return status.convertedToday.includes(clipSlug)
+    ? status
+    : { ...status, convertedToday: [...status.convertedToday, clipSlug] };
+}
 
 function runIdOf(error: unknown): string | null {
   const runId = (error as { runId?: unknown }).runId;
@@ -34,7 +41,12 @@ function runIdOf(error: unknown): string | null {
 
 export function PipelineDemo() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [status, setStatus] = useState<PipelineStatusView>({ locked: false, dailyRemaining: 0 });
+  const [status, setStatus] = useState<PipelineStatusView>({
+    locked: false,
+    dailyRemaining: 0,
+    accountRemaining: null,
+    convertedToday: [],
+  });
   const [runId, setRunId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [convertError, setConvertError] = useState<string | null>(null);
@@ -73,6 +85,8 @@ export function PipelineDemo() {
     }
     if (activeRunId.current !== run.id) return;
     activeRunId.current = null;
+    // Marca já o clipe; a consulta abaixo, se der certo, traz o mesmo do servidor.
+    if (run.status === 'ready') setStatus((s) => withConverted(s, run.clipSlug));
     // Um run que falhou pela trava precisa do aviso de demonstração pausada. Se a consulta
     // falhar, o status anterior continua valendo e um 423 no próximo POST corrige.
     fetchPipelineStatus().then(setStatus, () => undefined);
@@ -83,8 +97,14 @@ export function PipelineDemo() {
     setConvertError(null);
     try {
       const created = await createPipelineRun(clipSlug);
+      // Recém-criado, o run está ativo mesmo que a primeira consulta já o encontre pronto.
+      activeRunId.current = created.runId;
       setRunId(created.runId);
-      setStatus((s) => ({ ...s, dailyRemaining: Math.max(0, s.dailyRemaining - 1) }));
+      setStatus((s) => ({
+        ...s,
+        dailyRemaining: Math.max(0, s.dailyRemaining - 1),
+        accountRemaining: s.accountRemaining === null ? null : Math.max(0, s.accountRemaining - 1),
+      }));
     } catch (e) {
       const activeRunId = hasCode(e, 'run_in_progress') ? runIdOf(e) : null;
       if (activeRunId) {
@@ -93,6 +113,8 @@ export function PipelineDemo() {
         if (activeRunId === runId) tracked.restart();
       } else if (hasCode(e, 'cost_lock')) setStatus((s) => ({ ...s, locked: true }));
       else if (hasCode(e, 'daily_quota')) setStatus((s) => ({ ...s, dailyRemaining: 0 }));
+      else if (hasCode(e, 'account_daily_quota')) setStatus((s) => ({ ...s, accountRemaining: 0 }));
+      else if (hasCode(e, 'clip_already_converted')) setStatus((s) => withConverted(s, clipSlug));
       else setConvertError(errorMessage(e));
     } finally {
       setBusy(false);
@@ -165,15 +187,29 @@ export function PipelineDemo() {
     );
   }
 
-  const canConvert = !status.locked && status.dailyRemaining > 0;
+  // `accountRemaining` só é `null` sem sessão no status; aí o POST decide.
+  const accountSpent = status.accountRemaining !== null && status.accountRemaining <= 0;
+  const canConvert = !status.locked && status.dailyRemaining > 0 && !accountSpent;
   // Enquanto o run acompanhado não chega a um estado final, não há o que converter.
   const tracking = runId !== null && !tracked.stopped && (run === null || isActiveRun(run));
-  const notice = status.locked ? LOCK_NOTICE : status.dailyRemaining <= 0 ? QUOTA_NOTICE : null;
+  const notice = status.locked
+    ? LOCK_NOTICE
+    : accountSpent
+      ? ACCOUNT_NOTICE
+      : status.dailyRemaining <= 0
+        ? QUOTA_NOTICE
+        : null;
 
   return (
     <div>
       {intro}
       {notice && <p className="notice">{notice}</p>}
+      {canConvert && status.accountRemaining !== null && (
+        <p className="muted">
+          Você ainda tem {status.accountRemaining}{' '}
+          {status.accountRemaining === 1 ? 'conversão' : 'conversões'} hoje.
+        </p>
+      )}
       {/* Com uma conversão ativa, a tela mostra a conversão em vez da escolha. */}
       {!tracking && (
         <ul className="clip-list">
@@ -190,15 +226,21 @@ export function PipelineDemo() {
               />
               <span>{clip.title}</span>
               <span className="muted">{clip.durationSeconds} s</span>
-              {canConvert && (
-                <button
-                  type="button"
-                  aria-label={`Converter ${clip.title}`}
-                  disabled={busy}
-                  onClick={() => convert(clip.slug)}
-                >
-                  Converter
+              {status.convertedToday.includes(clip.slug) ? (
+                <button type="button" aria-label={`${clip.title}: convertido hoje`} disabled>
+                  Convertido hoje
                 </button>
+              ) : (
+                canConvert && (
+                  <button
+                    type="button"
+                    aria-label={`Converter ${clip.title}`}
+                    disabled={busy}
+                    onClick={() => convert(clip.slug)}
+                  >
+                    Converter
+                  </button>
+                )
               )}
             </li>
           ))}

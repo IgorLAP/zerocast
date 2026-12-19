@@ -30,6 +30,7 @@ describe('Demonstração do pipeline', () => {
     // Estado inicial: 3 clipes, cada um com o pôster e o botão Converter
     cy.visit('/pipeline');
     cy.get('button[aria-label^="Converter "]').should('have.length', 3);
+    cy.contains('Você ainda tem 3 conversões hoje.').should('exist');
     cy.get('.clip-list img')
       .should('have.length', 3)
       .first()
@@ -52,8 +53,12 @@ describe('Demonstração do pipeline', () => {
     }
     cy.contains('ol[aria-label="Linha do tempo"] li', /^Pronto: \d/).should('exist');
     cy.contains('Tempo total:').should('exist');
-    // Run concluído: a escolha dos clipes volta
-    cy.get('button[aria-label^="Converter "]').should('have.length', 3);
+    // Run concluído: a escolha volta, com o clipe convertido travado até amanhã e uma conversão a menos
+    cy.get('button[aria-label^="Converter "]').should('have.length', 2);
+    cy.contains('button', 'Convertido hoje')
+      .should('be.disabled')
+      .and('have.attr', 'aria-label', 'Big Buck Bunny (clipe): convertido hoje');
+    cy.contains('Você ainda tem 2 conversões hoje.').should('exist');
     // A URL do master é sintética: basta o player existir, sem tocar
     cy.get('[data-testid=player]').should('exist');
     cy.checkA11y();

@@ -23,6 +23,8 @@ import { WORKER_INVOKER, type WorkerInvoker } from './worker-invoker.js';
 
 /** Runs criados por dia UTC, somando todas as contas. */
 export const DAILY_RUN_QUOTA = 20;
+/** Runs criados por conta por dia UTC, falhos inclusive: uma conta não monopoliza a cota global. */
+export const ACCOUNT_DAILY_RUN_QUOTA = 3;
 /** Um run concluído continua sendo o "atual" da conta por este tempo. */
 const CURRENT_WINDOW_MS = 24 * 3_600_000;
 /** Chave do `pg_advisory_xact_lock` que serializa a criação de runs (cota diária global). */
@@ -44,13 +46,24 @@ export class PipelineService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  async status(): Promise<PipelineStatusView> {
+  /** Sem `userId` (visitante), `accountRemaining` é `null` e `convertedToday` vazio. */
+  async status(userId?: string): Promise<PipelineStatusView> {
     const now = new Date();
     const [lock] = await this.db.select({ locked: costLock.locked }).from(costLock);
     const used = await this.runsToday(this.db, now);
+    const account = userId
+      ? {
+          accountRemaining: Math.max(
+            0,
+            ACCOUNT_DAILY_RUN_QUOTA - (await this.runsToday(this.db, now, userId)),
+          ),
+          convertedToday: await this.clipsConvertedToday(this.db, now, userId),
+        }
+      : { accountRemaining: null, convertedToday: [] };
     return {
       locked: lock?.locked ?? false,
       dailyRemaining: Math.max(0, DAILY_RUN_QUOTA - used),
+      ...account,
     };
   }
 
@@ -94,7 +107,23 @@ export class PipelineService {
           runId: active.id,
         });
       }
-      if ((await this.runsToday(tx, new Date())) >= DAILY_RUN_QUOTA) {
+      const now = new Date();
+      if ((await this.clipsConvertedToday(tx, now, user.id, clipSlug)).length > 0) {
+        throw new ConflictException({
+          code: 'clip_already_converted',
+          message: 'Você já converteu este clipe hoje. Escolha outro ou volte amanhã.',
+        });
+      }
+      if ((await this.runsToday(tx, now, user.id)) >= ACCOUNT_DAILY_RUN_QUOTA) {
+        throw new HttpException(
+          {
+            code: 'account_daily_quota',
+            message: 'Você já usou as 3 conversões de hoje. Volte amanhã.',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      if ((await this.runsToday(tx, now)) >= DAILY_RUN_QUOTA) {
         throw new HttpException(
           {
             code: 'daily_quota',
@@ -171,12 +200,44 @@ export class PipelineService {
     );
   }
 
-  private async runsToday(db: Pick<Database, 'select'>, now: Date): Promise<number> {
+  /** Runs criados no dia UTC de `now`, de todas as contas ou só da `userId`; falhos contam. */
+  private async runsToday(
+    db: Pick<Database, 'select'>,
+    now: Date,
+    userId?: string,
+  ): Promise<number> {
     const [row] = await db
       .select({ value: count() })
       .from(pipelineRuns)
-      .where(gte(pipelineRuns.createdAt, startOfUtcDay(now)));
+      .where(
+        and(
+          gte(pipelineRuns.createdAt, startOfUtcDay(now)),
+          userId ? eq(pipelineRuns.userId, userId) : undefined,
+        ),
+      );
     return row?.value ?? 0;
+  }
+
+  /** `clipSlug`s com run `ready` da conta no dia UTC de `now` (só `clipSlug`, se dado). */
+  private async clipsConvertedToday(
+    db: Pick<Database, 'selectDistinct'>,
+    now: Date,
+    userId: string,
+    clipSlug?: string,
+  ): Promise<string[]> {
+    const rows = await db
+      .selectDistinct({ clipSlug: pipelineRuns.clipSlug })
+      .from(pipelineRuns)
+      .where(
+        and(
+          eq(pipelineRuns.userId, userId),
+          eq(pipelineRuns.status, 'ready'),
+          gte(pipelineRuns.createdAt, startOfUtcDay(now)),
+          clipSlug ? eq(pipelineRuns.clipSlug, clipSlug) : undefined,
+        ),
+      )
+      .orderBy(pipelineRuns.clipSlug);
+    return rows.map((r) => r.clipSlug);
   }
 
   /** Run ativo e as renditions não finais dele → `failed` com `reason`. */

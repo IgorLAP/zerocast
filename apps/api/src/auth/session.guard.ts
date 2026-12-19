@@ -11,6 +11,29 @@ import { SESSION_COOKIE, setSessionCookies } from './session-cookie.js';
 import { SessionsService, type SessionUser } from './sessions.service.js';
 
 export type AuthenticatedRequest = Request & { user: SessionUser };
+/** Requisição de rota com sessão opcional: `user` ausente para visitante. */
+export type MaybeAuthenticatedRequest = Request & { user?: SessionUser };
+
+/** Usuário da sessão do cookie, ou `null`; renova o cookie quando a sessão desliza. */
+async function authenticate(
+  context: ExecutionContext,
+  sessions: SessionsService,
+  env: Env,
+): Promise<SessionUser | null> {
+  const http = context.switchToHttp();
+  const req = http.getRequest<Request>();
+  const cookies = req.cookies as Record<string, unknown> | undefined;
+  const token = cookies?.[SESSION_COOKIE];
+  if (typeof token !== 'string' || !token) return null;
+  const session = await sessions.resolve(token);
+  // Sem Set-Cookie para sessão inválida: uma requisição atrasada com o token de uma sessão já
+  // encerrada apagaria o cookie da sessão nova que o navegador tem agora. Só logout e exclusão limpam.
+  if (!session) return null;
+  // Sessão deslizante: ao renovar no banco, o cookie também ganha a nova validade.
+  if (session.renewed)
+    setSessionCookies(http.getResponse<Response>(), token, session.expiresAt, env);
+  return session.user;
+}
 
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -20,23 +43,29 @@ export class SessionGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const http = context.switchToHttp();
-    const req = http.getRequest<Request>();
-    const cookies = req.cookies as Record<string, unknown> | undefined;
-    const token = cookies?.[SESSION_COOKIE];
-    const res = http.getResponse<Response>();
-    const session = typeof token === 'string' && token ? await this.sessions.resolve(token) : null;
-    if (!session || typeof token !== 'string') {
-      // Sem Set-Cookie aqui: uma requisição atrasada com o token de uma sessão já encerrada
-      // apagaria o cookie da sessão nova que o navegador tem agora. Só logout e exclusão limpam.
+    const user = await authenticate(context, this.sessions, this.env);
+    if (!user) {
       throw new UnauthorizedException({
         code: 'unauthenticated',
         message: 'Sua sessão expirou. Entre novamente.',
       });
     }
-    // Sessão deslizante: ao renovar no banco, o cookie também ganha a nova validade.
-    if (session.renewed) setSessionCookies(res, token, session.expiresAt, this.env);
-    (req as AuthenticatedRequest).user = session.user;
+    context.switchToHttp().getRequest<AuthenticatedRequest>().user = user;
+    return true;
+  }
+}
+
+/** Nunca bloqueia: com sessão válida, preenche `req.user`; sem ela (ou inválida), segue como visitante. */
+@Injectable()
+export class OptionalSessionGuard implements CanActivate {
+  constructor(
+    private readonly sessions: SessionsService,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const user = await authenticate(context, this.sessions, this.env);
+    if (user) context.switchToHttp().getRequest<MaybeAuthenticatedRequest>().user = user;
     return true;
   }
 }
