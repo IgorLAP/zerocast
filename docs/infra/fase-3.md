@@ -22,7 +22,7 @@ Resumo do estado:
 |---|---|---|
 | 1. Cota de concorrência da Lambda (≥ 24) | Igor | pendente |
 | 2. Cloudflare (regras atuais do bucket, token do Terraform, token R2 do worker, token de análise) | Igor | pendente |
-| 3. Parâmetros SSM em `/zerocast/worker/` | Igor | pendente |
+| 3. Parâmetros SSM em `/zerocast/worker/` e `/zerocast/guard/` | Igor | pendente |
 | 4. Layer do FFmpeg (zip) | Igor | pendente |
 | 5. Clipes de demonstração (`media:clip`) | Igor | pendente |
 | 6. Build, `terraform plan/apply` e conferência no console | Igor | pendente |
@@ -38,7 +38,7 @@ Nenhum segredo ou variável nova no GitHub: o deploy usa o mesmo papel OIDC (`AW
 | Onde | O que deve existir |
 |---|---|
 | Cloudflare | Token do Terraform com `Zone → DNS → Edit` em `zerocast.dev` **e** `Account → Workers R2 Storage → Edit`; token R2 do worker (Object Read & Write só em `zerocast-media`); token de API `Account Analytics: Read` para a guard. Bucket `zerocast-media` com três regras de ciclo de vida, criadas pelo Terraform: `expira-demo-runs`, `expira-masters-demo` e `Default Multipart Abort Rule`. Objetos `demo/sources/big-buck-bunny-clip.mp4`, `demo/sources/sintel-clip.mp4` e `demo/sources/tears-of-steel-clip.mp4`. |
-| AWS, SSM (`sa-east-1`, SecureString, Standard, `aws/ssm`) | `/zerocast/worker/DATABASE_URL`, `/zerocast/worker/R2_ACCESS_KEY_ID`, `/zerocast/worker/R2_SECRET_ACCESS_KEY`, `/zerocast/worker/CLOUDFLARE_ANALYTICS_TOKEN` (além dos três de `/zerocast/api/` da fase 2). |
+| AWS, SSM (`sa-east-1`, SecureString, Standard, `aws/ssm`) | `/zerocast/worker/DATABASE_URL`, `/zerocast/worker/R2_ACCESS_KEY_ID`, `/zerocast/worker/R2_SECRET_ACCESS_KEY`, `/zerocast/guard/DATABASE_URL`, `/zerocast/guard/CLOUDFLARE_ANALYTICS_TOKEN` (além dos três de `/zerocast/api/` da fase 2). |
 | AWS, criado pelo Terraform | Lambda `zerocast-worker` (arm64, 2048 MB, 300 s, `/tmp` de 512 MB, concorrência reservada 8, layer `ffmpeg`); layer `ffmpeg`; fila `zerocast-worker-dlq`; Lambda `zerocast-guard` (256 MB, 60 s, concorrência reservada 1); agenda `zerocast-guard-hourly` no EventBridge Scheduler; papéis `zerocast-worker-exec`, `zerocast-guard-exec` e `zerocast-guard-scheduler`; log groups `/aws/lambda/zerocast-worker` e `/aws/lambda/zerocast-guard` (14 dias). Na API: variáveis `WORKER_INVOKER`, `WORKER_FUNCTION_NAME`, `WORKER_TIMEOUT_S`, `WORKER_RESERVED_CONCURRENCY` e a política `worker-control`. |
 | Neon | Migração da fase 3 aplicada (tabelas `pipeline_runs`, `pipeline_renditions`, `usage_snapshots` e `cost_lock` com a linha `id = 1`), pelo workflow de deploy. |
 | Neste computador (fora do git) | `infra/terraform/terraform.tfvars` com `cloudflare_account_id` e `ffmpeg_layer_zip_path`; o zip da layer; `tools/media/.env.local` (já da fase 1). |
@@ -52,10 +52,10 @@ Arquivos novos ou alterados em `infra/terraform/`:
 | Arquivo | O que define |
 |---|---|
 | `worker.tf` | Lambda `zerocast-worker` (Node 24, arm64, `index.handler`, 2048 MB, timeout 300 s em `local.worker_timeout_s`, `/tmp` de 512 MB, concorrência reservada `var.worker_reserved_concurrency`), layer `ffmpeg` (zip de `var.ffmpeg_layer_zip_path`, montada em `/opt`), DLQ `zerocast-worker-dlq` (retenção de 14 dias), log group, papel de execução (logs, `sqs:SendMessage` na DLQ, leitura de `/zerocast/worker/`) e a configuração assíncrona: 1 nova tentativa, eventos de até 15 min, falha definitiva para a DLQ. Ambiente: `NODE_ENV`, `SSM_PREFIX=/zerocast/worker/`, `R2_ACCOUNT_ID`, `R2_BUCKET=zerocast-media`, `FFMPEG_PATH=/opt/bin/ffmpeg`, `FFPROBE_PATH=/opt/bin/ffprobe`. |
-| `guard.tf` | Lambda `zerocast-guard` (256 MB, 60 s, concorrência 1, sem novas tentativas), papel com `cloudwatch:GetMetricStatistics`, `lambda:ListFunctions` e `sqs:ListQueues` (medição) e `lambda:PutFunctionConcurrency`/`lambda:InvokeFunction` só no worker; agenda `zerocast-guard-hourly` (`rate(1 hour)`, sem novas tentativas) com papel próprio. Ambiente: `NODE_ENV`, `SSM_PREFIX=/zerocast/worker/`, `WORKER_FUNCTION_NAME`, `WORKER_TIMEOUT_S`, `CLOUDFLARE_ACCOUNT_ID`. |
+| `guard.tf` | Lambda `zerocast-guard` (256 MB, 60 s, concorrência 1, sem novas tentativas), papel com `cloudwatch:GetMetricStatistics`, `lambda:ListFunctions` e `sqs:ListQueues` (medição) e `lambda:PutFunctionConcurrency`/`lambda:InvokeFunction` só no worker, mais a leitura de `/zerocast/guard/`; agenda `zerocast-guard-hourly` (`rate(1 hour)`, sem novas tentativas) com papel próprio. Ambiente: `NODE_ENV`, `SSM_PREFIX=/zerocast/guard/`, `WORKER_FUNCTION_NAME`, `WORKER_TIMEOUT_S`, `CLOUDFLARE_ACCOUNT_ID`. |
 | `r2-lifecycle.tf` | `cloudflare_r2_bucket_lifecycle.media`: apaga com 1 dia os objetos em `demo/runs/` e `m/demo-` e repete a regra padrão do R2 (abortar uploads multipart incompletos após 7 dias). **Substitui todas as regras do bucket** (passo 2.1). |
 | `lambda.tf` | Na API: as quatro variáveis `WORKER_*` e a política `worker-control` (`lambda:InvokeFunction` e `lambda:PutFunctionConcurrency` só no worker). |
-| `ssm.tf` | Permissão do worker e da guard para ler `/zerocast/worker/*` e decifrar com `aws/ssm`. **Não cria os valores.** |
+| `ssm.tf` | Permissões de leitura separadas: o worker lê só `/zerocast/worker/*` e a guard só `/zerocast/guard/*` (ambos decifram com `aws/ssm`). **Não cria os valores.** |
 | `github-oidc.tf` | O papel `zerocast-api-deploy` passa a publicar também `zerocast-worker` e `zerocast-guard`. |
 | `variables.tf` | Novas: `cloudflare_account_id` (obrigatória), `ffmpeg_layer_zip_path` (obrigatória), `worker_reserved_concurrency` (padrão 8), `worker_zip_path` e `guard_zip_path` (padrões no build do Nx). |
 | `outputs.tf` | Novos: `worker_function_name`, `guard_function_name`, `worker_dlq_url`, `ffmpeg_layer_arn`. |
@@ -87,7 +87,7 @@ Se der menos de 24, peça aumento em **Service Quotas → AWS Lambda → Concurr
 O `apply` **substitui todas** as regras de ciclo de vida de `zerocast-media` pelas três declaradas em `r2-lifecycle.tf`. Antes, em **R2 Object Storage → zerocast-media → Settings → Object lifecycle rules**, confira o que existe:
 
 - Só a regra padrão (**Default Multipart Abort Rule**, abortar multipart após 7 dias): nada a fazer; ela é declarada de novo no Terraform.
-- Qualquer outra regra: anote e avise o agente antes do `apply`, para ela entrar no `r2-lifecycle.tf`; senão, ela some.
+- Qualquer outra regra: anote e, antes do `apply`, pare e acrescente a regra ao `r2-lifecycle.tf`; senão, ela some.
 
 Alternativa sem ampliar o token (2.2): apague `infra/terraform/r2-lifecycle.tf` e crie à mão, nesse mesmo painel, duas regras de expiração ("Delete objects") com 1 dia, uma para o prefixo `demo/runs/` e outra para `m/demo-`.
 
@@ -115,53 +115,59 @@ Use um token próprio do worker, não o do `media:upload`: assim dá para revoga
 
 1. Em **My Profile → API Tokens → Create Token → Create Custom Token**.
 2. Nome `zerocast-guard-analytics`. Permissão **Account → Account Analytics → Read** (só essa), **Account Resources → Include →** a sua conta.
-3. Copie o token para o gerenciador de senhas. Vai para `/zerocast/worker/CLOUDFLARE_ANALYTICS_TOKEN` no passo 3.
+3. Copie o token para o gerenciador de senhas. Vai para `/zerocast/guard/CLOUDFLARE_ANALYTICS_TOKEN` no passo 3.
 
 A guard usa esse token só na API GraphQL de análise, para ler armazenamento e operações classe A e B de todos os buckets R2 da conta.
 
-### Passo 3. Parâmetros SSM em `/zerocast/worker/`
+### Passo 3. Parâmetros SSM em `/zerocast/worker/` e `/zerocast/guard/`
 
-O worker e a guard leem, na partida a frio, todos os parâmetros sob `SSM_PREFIX=/zerocast/worker/` (`GetParametersByPath`, decifrados) e os mesclam ao ambiente. Todos em **`sa-east-1`**, tipo **SecureString**, tier **Standard**, chave **`aws/ssm`**:
+Cada Lambda lê, na partida a frio, todos os parâmetros sob o próprio `SSM_PREFIX` (`GetParametersByPath`, decifrados) e os mescla ao ambiente: o worker lê `/zerocast/worker/` e a guard lê `/zerocast/guard/`. Os caminhos são separados para cada uma alcançar só os próprios segredos (a guard não vê as credenciais R2 de escrita; o worker não vê o token de análise). São 5 parâmetros em 2 caminhos, todos em **`sa-east-1`**, tipo **SecureString**, tier **Standard**, chave **`aws/ssm`**:
 
 | Parâmetro | Quem lê | Valor |
 |---|---|---|
-| `/zerocast/worker/DATABASE_URL` | worker e guard | Connection string **pooled** do Neon (host com `-pooler`), com `sslmode=require`; a mesma de `/zerocast/api/DATABASE_URL`. |
+| `/zerocast/worker/DATABASE_URL` | worker | Connection string **pooled** do Neon (host com `-pooler`), com `sslmode=require`; a mesma de `/zerocast/api/DATABASE_URL`. |
 | `/zerocast/worker/R2_ACCESS_KEY_ID` | worker | Access Key ID do token do passo 2.4. |
 | `/zerocast/worker/R2_SECRET_ACCESS_KEY` | worker | Secret Access Key do token do passo 2.4. |
-| `/zerocast/worker/CLOUDFLARE_ANALYTICS_TOKEN` | guard | Token do passo 2.5. |
+| `/zerocast/guard/DATABASE_URL` | guard | A mesma connection string de `/zerocast/worker/DATABASE_URL`. |
+| `/zerocast/guard/CLOUDFLARE_ANALYTICS_TOKEN` | guard | Token do passo 2.5. |
 
 Não crie `R2_ACCOUNT_ID`, `R2_BUCKET`, `CLOUDFLARE_ACCOUNT_ID`, `WORKER_FUNCTION_NAME` nem `WORKER_TIMEOUT_S`: não são segredos e vêm do ambiente que o Terraform define (um parâmetro com o mesmo nome no SSM sobreporia o ambiente).
 
 ```bash
 export MSYS_NO_PATHCONV=1
 
-# DATABASE_URL: copiada do parâmetro da API, sem aparecer na tela.
+# DATABASE_URL: copiada do parâmetro da API para os dois caminhos, sem aparecer na tela.
 V=$(aws ssm get-parameter --profile zerocast --region sa-east-1 --name /zerocast/api/DATABASE_URL \
   --with-decryption --query Parameter.Value --output text | tr -d '\r') && \
-aws ssm put-parameter --profile zerocast --region sa-east-1 \
-  --name /zerocast/worker/DATABASE_URL --type SecureString --tier Standard --value "$V"; unset V
+for P in /zerocast/worker/DATABASE_URL /zerocast/guard/DATABASE_URL; do
+  aws ssm put-parameter --profile zerocast --region sa-east-1 \
+    --name "$P" --type SecureString --tier Standard --value "$V"
+done; unset V
 
 read -rs -p 'R2_ACCESS_KEY_ID (worker): ' V && echo && aws ssm put-parameter --profile zerocast --region sa-east-1 \
   --name /zerocast/worker/R2_ACCESS_KEY_ID --type SecureString --tier Standard --value "$V"; unset V
 read -rs -p 'R2_SECRET_ACCESS_KEY (worker): ' V && echo && aws ssm put-parameter --profile zerocast --region sa-east-1 \
   --name /zerocast/worker/R2_SECRET_ACCESS_KEY --type SecureString --tier Standard --value "$V"; unset V
-read -rs -p 'CLOUDFLARE_ANALYTICS_TOKEN: ' V && echo && aws ssm put-parameter --profile zerocast --region sa-east-1 \
-  --name /zerocast/worker/CLOUDFLARE_ANALYTICS_TOKEN --type SecureString --tier Standard --value "$V"; unset V
+read -rs -p 'CLOUDFLARE_ANALYTICS_TOKEN (guard): ' V && echo && aws ssm put-parameter --profile zerocast --region sa-east-1 \
+  --name /zerocast/guard/CLOUDFLARE_ANALYTICS_TOKEN --type SecureString --tier Standard --value "$V"; unset V
 ```
 
-Confira (lista só os nomes; devem ser os quatro):
+Confira (lista só os nomes; devem ser três no worker e dois na guard):
 
 ```bash
 aws ssm get-parameters-by-path --profile zerocast --region sa-east-1 --path /zerocast/worker/ --query 'Parameters[].Name'
+aws ssm get-parameters-by-path --profile zerocast --region sa-east-1 --path /zerocast/guard/ --query 'Parameters[].Name'
 ```
 
-Para trocar um valor depois, repita o `put-parameter` com `--overwrite`. O worker e a guard só releem o SSM na partida a frio; para forçar, publique o código de novo (workflow de deploy).
+Para trocar um valor depois, repita o `put-parameter` com `--overwrite` (a `DATABASE_URL` nos dois caminhos). O worker e a guard só releem o SSM na partida a frio; para forçar, publique o código de novo (workflow de deploy).
 
 ### Passo 4. Layer do FFmpeg
 
 O worker roda `ffmpeg` e `ffprobe` de `/opt/bin/`, que vêm de uma Lambda layer (zip). Os dois binários são obrigatórios.
 
-**Origem e licença:** build estático para Linux arm64 de John Van Sickle (https://johnvansickle.com/ffmpeg/, arquivo `ffmpeg-release-arm64-static.tar.xz`; em 2026-12-19 era o FFmpeg 7.0.2). Como inclui `libx264`, o build é licenciado sob a **GPLv3** (o `GPLv3.txt` vem no pacote). A layer só roda na conta da AWS do projeto e não é redistribuída; o código do zerocast não é ligado ao FFmpeg, só o executa como processo. Alternativa equivalente: os builds `linuxarm64-gpl` de BtbN (https://github.com/BtbN/FFmpeg-Builds/releases), também GPL, porém maiores.
+**Origem e licença:** build estático para Linux arm64 de John Van Sickle (https://johnvansickle.com/ffmpeg/), **fixado no FFmpeg 7.0.2**: `https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz`. A URL `https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz` aponta sempre para a release mais nova e muda sem aviso; use-a só para atualizar de propósito (veja o tamanho abaixo). Como inclui `libx264`, o build é licenciado sob a **GPLv3** (o `GPLv3.txt` vem no pacote). A layer só roda na conta da AWS do projeto e não é redistribuída; o código do zerocast não é ligado ao FFmpeg, só o executa como processo. Os builds `linuxarm64-gpl` de BtbN (https://github.com/BtbN/FFmpeg-Builds/releases) **não** servem como substitutos: são maiores e não cabem numa layer de upload direto.
+
+**Limite de tamanho:** a Lambda aceita zip de layer de até **50 MiB (52.428.800 bytes)** enviado direto (o Terraform manda o zip no próprio `PublishLayerVersion`, sem S3), e até **250 MB descompactado**. O zip do 7.0.2 tem **48,7 MiB (51.062.405 bytes)** e ~97,4 MiB descompactado: cabe, com folga de só 2,6%. Uma versão mais nova costuma crescer, por isso o guia fixa a 7.0.2 e o roteiro abaixo confere o tamanho antes de qualquer `apply`.
 
 **Por que não zipar no Windows:** o Explorer e o `Compress-Archive` não gravam a permissão de execução do Unix, e a Lambda falharia com `EACCES` ao rodar `/opt/bin/ffmpeg`. O roteiro abaixo grava `bin/ffmpeg` e `bin/ffprobe` com `0755` explicitamente.
 
@@ -169,10 +175,10 @@ No Git Bash, numa pasta **fora do repositório**:
 
 ```bash
 mkdir -p ~/zerocast-ffmpeg-layer && cd ~/zerocast-ffmpeg-layer
-curl -fLO https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz
-curl -fLO https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz.md5
-md5sum -c ffmpeg-release-arm64-static.tar.xz.md5          # esperado: OK
-tar -xJf ffmpeg-release-arm64-static.tar.xz
+curl -fLO https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz
+curl -fLO https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-arm64-static.tar.xz.md5
+md5sum -c ffmpeg-7.0.2-arm64-static.tar.xz.md5            # esperado: OK
+tar -xJf ffmpeg-7.0.2-arm64-static.tar.xz
 SRC=$(ls -d ffmpeg-*-arm64-static) && echo "$SRC"
 
 python - "$SRC" ffmpeg-layer-arm64.zip <<'EOF'
@@ -189,18 +195,25 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
 for i in zipfile.ZipFile(out).infolist():
     print(oct(i.external_attr >> 16), i.filename, i.file_size)
 EOF
-ls -l ffmpeg-layer-arm64.zip
+s=$(stat -c %s ffmpeg-layer-arm64.zip); echo "$s bytes"
+[ "$s" -lt 52428800 ] && echo "cabe" || echo "NÃO CABE: não aplique"
 ```
 
 (Se `python` não existir no Git Bash, use `py` no lugar.)
 
-Esperado: duas linhas `0o100755 bin/ffmpeg …` e `0o100755 bin/ffprobe …`, e um zip de cerca de **51 MB** (51.062.405 bytes com o 7.0.2; 102 MB descompactado). A Lambda aceita até **50 MiB** (52.428.800 bytes) de zip enviado direto, sem S3; o 7.0.2 cabe com folga pequena. Se uma versão futura passar disso, não use S3 (anti-objetivo): fique na versão anterior ou avise o agente.
+Esperado: duas linhas `0o100755 bin/ffmpeg …` e `0o100755 bin/ffprobe …`, `51062405 bytes` (48,7 MiB, com o 7.0.2) e `cabe`. O `md5sum -c` confere o download contra o `.md5` publicado ao lado do arquivo; se o `.md5` não estiver lá, não prossiga com um arquivo não conferido.
+
+Se aparecer `NÃO CABE: não aplique` (por exemplo, ao trocar para uma versão mais nova), não rode o `apply` e não recorra ao S3 (anti-objetivo; a cota grátis dele não é permanente e o papel de deploy precisaria de permissões novas). Volte para a 7.0.2 ou adote o **plano B, duas layers**:
+
+- uma layer `ffmpeg`, com só `bin/ffmpeg`, e outra `ffprobe`, com só `bin/ffprobe` (cerca de 24 MiB cada no 7.0.2), cada zip conferido contra os mesmos 52.428.800 bytes;
+- a Lambda aceita até 5 layers e mescla o conteúdo delas em `/opt`, então os dois binários continuam em `/opt/bin/ffmpeg` e `/opt/bin/ffprobe`, sem conflito e sem mudar `FFMPEG_PATH`/`FFPROBE_PATH`; o total descompactado fica bem abaixo de 250 MB;
+- custa um segundo `aws_lambda_layer_version` em `worker.tf`, uma segunda variável de caminho do zip e o roteiro acima gerando dois zips (um nome por zip). Hoje o Terraform publica uma layer só; essa mudança fica para quando for preciso.
 
 Aponte o caminho absoluto do zip em `ffmpeg_layer_zip_path` no `terraform.tfvars` (passo 6), com barras normais, por exemplo `"C:/Users/<voce>/zerocast-ffmpeg-layer/ffmpeg-layer-arm64.zip"`. **O zip precisa existir em todo `plan`/`apply`** (o Terraform calcula o hash dele); não apague a pasta. Um zip diferente publica uma versão nova da layer.
 
 ### Passo 5. Clipes de demonstração (`media:clip`)
 
-O worker converte os clipes de `demo/sources/{clipSlug}.mp4` no R2. Cada clipe é recortado do mesmo arquivo original usado no `media:encode` e **sempre escalado para 1080p** (H.264/AAC), para as 4 qualidades saírem; prefira originais em 1080p ou mais.
+O worker converte os clipes de `demo/sources/{clipSlug}.mp4` no R2. Cada clipe é recortado do mesmo arquivo original usado no `media:encode` e **sempre escalado para 1920 de largura** (altura proporcional; H.264/AAC), para as 4 qualidades saírem sem ampliar filmes de proporção larga; prefira originais com 1920 de largura ou mais.
 
 Requisitos: `ffmpeg` no PATH e as credenciais do R2 em `tools/media/.env.local`, as mesmas do `media:upload` (modelo em `tools/media/.env.example`; token da fase 1, passo 2.6).
 
@@ -262,7 +275,7 @@ terraform apply fase-3.tfplan
 rm fase-3.tfplan   # o plano salvo contém o origin_secret em claro
 ```
 
-   O `plan` deve mostrar **só criações e alterações, nada destruído**: criação do worker, da layer, da DLQ, da guard, da agenda, dos papéis, dos log groups, das configurações assíncronas, da política `worker-control` e do ciclo de vida do bucket; alteração no lugar da Lambda da API (ganha as quatro variáveis `WORKER_*`) e da política do papel `zerocast-api-deploy` (ganha os ARNs do worker e da guard). Se aparecer um `destroy` ou `replace`, pare e avise o agente.
+   O `plan` deve mostrar **só criações e alterações, nada destruído**: criação do worker, da layer, da DLQ, da guard, da agenda, dos papéis, dos log groups, das configurações assíncronas, da política `worker-control` e do ciclo de vida do bucket; alteração no lugar da Lambda da API (ganha as quatro variáveis `WORKER_*`) e da política do papel `zerocast-api-deploy` (ganha os ARNs do worker e da guard). Se aparecer um `destroy` ou `replace`, não aplique: pare e revise o plano.
 
    A Lambda da API em produção ainda roda o código da fase 2 até o merge; as variáveis novas não a afetam. Até o primeiro deploy rodar a migração da fase 3, a execução de hora em hora da guard falha com `relation "cost_lock" does not exist` (ou `Linha da trava de custo (cost_lock id = 1) não encontrada`); é inofensivo, porque essa falha acontece antes da medição e não conta para a falha fechada.
 
@@ -294,7 +307,7 @@ curl -i https://api.zerocast.dev/pipeline/status    # 200, {"locked":false,"dail
 #### 8.2 Um run de ponta a ponta
 
 1. Em https://zerocast.dev/pipeline, com uma conta de e-mail confirmado, escolha um clipe e clique em **Converter**.
-2. Esperado: as 4 qualidades passam de "na fila" a "convertendo" e "pronto", com duração na Lambda, tempo na fila, tamanho e segmentos; o run fica **pronto** e o player toca, com troca de qualidade.
+2. Esperado: a escolha dos clipes dá lugar ao raio-x; as 4 qualidades passam de "na fila" a "convertendo" e "concluída", com duração na Lambda, tempo na fila, tamanho e segmentos; o run passa (às vezes rápido demais para ver) por "montando" e fica **pronto**, a linha do tempo mostra as quatro etapas e o tempo total, e o player toca, com troca de qualidade.
 3. Confira os logs e a DLQ:
 
 ```bash
@@ -344,6 +357,15 @@ await fetch('https://api.zerocast.dev/admin/cost-lock/release', { method: 'POST'
 
 Esperado: `204`. A API primeiro volta a concorrência reservada do worker para `WORKER_RESERVED_CONCURRENCY` (8) e só então destrava; se a AWS recusar, responde `502` com `worker_unavailable` e a trava continua. Antes de liberar, resolva a causa: se o uso continuar em 80% ou mais, a próxima execução da guard trava de novo.
 
+Se, depois de liberar a trava, a demonstração não converter (as qualidades ficam "na fila" até "tempo esgotado"), a concorrência do worker pode ter ficado em 0: a liberação pode ter coincidido com uma execução da guard que travou e zerou o worker logo antes de a API destravar. Confira e volte o worker para 8:
+
+```bash
+export MSYS_NO_PATHCONV=1
+aws lambda get-function-concurrency --profile zerocast --region sa-east-1 --function-name zerocast-worker
+aws lambda put-function-concurrency --profile zerocast --region sa-east-1 \
+  --function-name zerocast-worker --reserved-concurrent-executions 8
+```
+
 ### Passo 9. GB-s medido por run
 
 O orçamento da spec (§5.3) é de **no máximo 300 GB-s por run** (4 qualidades de um clipe de ~30 s); com 20 runs por dia, isso fica abaixo da cota de 400 mil GB-s por mês somada à API. Cada qualidade é uma invocação do worker, e a última a terminar também monta o master.
@@ -386,7 +408,7 @@ aws lambda put-function-concurrency --profile zerocast --region sa-east-1 \
   --function-name zerocast-worker --reserved-concurrent-executions <n>
 ```
 
-- **Nova versão do FFmpeg:** gere um zip novo (passo 4), aponte `ffmpeg_layer_zip_path` e rode `plan`/`apply`; sai uma versão nova da layer e o worker passa a usá-la.
+- **Nova versão do FFmpeg:** gere um zip novo (passo 4, a partir da URL `release` ou de outro arquivo de `old-releases/`), confira que o roteiro imprime `cabe` (se imprimir `NÃO CABE`, veja o plano B de duas layers no passo 4), aponte `ffmpeg_layer_zip_path` e rode `plan`/`apply`; sai uma versão nova da layer e o worker passa a usá-la. Atualize a versão e o tamanho citados no passo 4.
 - **DLQ:** ninguém consome a `zerocast-worker-dlq`; ela guarda por 14 dias as invocações que esgotaram as tentativas. Se tiver mensagens, leia com `aws sqs receive-message --queue-url <url>` para investigar e apague depois.
 - **Código do worker e da guard:** o Terraform ignora mudanças no pacote; quem publica é o workflow de deploy, com o papel `zerocast-api-deploy`.
 - **Tokens:** para trocar o token R2 do worker ou o de análise, grave o valor novo no SSM com `--overwrite` (passo 3) e publique o código de novo para forçar a partida a frio.

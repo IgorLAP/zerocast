@@ -24,7 +24,14 @@ O AWS Budgets e o `GetMetricData` do CloudWatch não estão na cota gratuita que
 ## Consequências
 
 - O worker desligado pela concorrência 0 não roda nem os eventos que já estavam na fila interna da Lambda; eles expiram e as renditions são marcadas pela varredura.
-- A detecção não é instantânea: entre duas medições passa até 1 hora, e as métricas do CloudWatch chegam com alguns minutos de atraso. A margem de 20% até o limite, somada aos tetos de concorrência (API 5, worker 8) e à cota diária de 20 runs, cobre esse intervalo.
+- A detecção não é instantânea: entre duas medições passa até 1 hora, e as métricas do CloudWatch chegam com alguns minutos de atraso. A margem de 20% até o limite, somada aos tetos de concorrência (API 5, worker 8) e à cota diária de 20 runs, cobre esse intervalo, mas no limite. A conta do pior caso, em GB-s da Lambda (cota de 400 mil por mês):
+  - worker saturado por 1 hora: 8 × 2 GB × 3600 s = 57.600 GB-s/h, cerca de 14,4% da cota;
+  - API saturada: 5 × 0,5 GB × 3600 s = 9.000 GB-s/h, cerca de 2,25%;
+  - atraso das métricas do CloudWatch (~10 min com os dois saturados): cerca de 2,8%;
+  - cauda das execuções em voo depois da concorrência 0 (8 × 2 GB × 300 s): cerca de 1,2%;
+  - total: cerca de 20,6%, ou seja, partindo de 79,9% (logo abaixo do limiar) o mês chega a ~100% da cota.
+
+  É um cenário patológico: todas as conversões estourando o timeout, com a nova tentativa da Lambda, durante 1 hora seguida (a cota diária de 20 runs, com 4 qualidades e uma nova tentativa cada a 300 s, ainda permite isso). O uso normal fica muito longe disso, mas a margem não sobra. O `worker_timeout_s` (hoje 300 s) deve ser revisto com o tempo medido por rendition no passo 9 do guia (`docs/infra/fase-3.md`): um timeout mais próximo do tempo real encurta tanto a hora saturada quanto a cauda.
 - A medição da conta inteira pode travar a demonstração por causa de outro uso da conta; é intencional, porque a cobrança também seria da conta inteira.
 - Uso em outras regiões da AWS fica fora da medição; a conta só usa `sa-east-1`, e o Igor confere a página de Free Tier no fim do mês.
 - O Terraform só define a concorrência do worker na criação (`ignore_changes`), para não desfazer a trava em um `apply`.
