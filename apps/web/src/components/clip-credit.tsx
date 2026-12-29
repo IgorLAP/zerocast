@@ -1,12 +1,15 @@
 import type { DemoClip } from '@zerocast/contracts';
 
-/** Crédito de um clipe da demonstração: obra, autor e licença, cada um com o seu link. */
+/**
+ * Crédito de um clipe da demonstração: obra e licença com os seus links, autor e a indicação de
+ * que o trecho foi modificado (a CC BY exige dizer se houve alteração).
+ */
 export function ClipCredit({ clip }: { clip: DemoClip }) {
   const { credit, license } = clip;
   return (
     <p className="zc-muted">
-      <a href={credit.url}>{credit.work}</a>, de {credit.author} — licença{' '}
-      <a href={license.url}>{license.name}</a>
+      Trecho de <a href={credit.url}>{credit.work}</a>, de {credit.author} (recortado e convertido).
+      Licença <a href={license.url}>{license.name}</a>.
     </p>
   );
 }

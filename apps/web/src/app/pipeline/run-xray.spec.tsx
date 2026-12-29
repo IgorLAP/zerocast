@@ -362,7 +362,9 @@ describe('RunXray', () => {
     expect(screen.getByRole('link', { name: 'Spring' }).getAttribute('href')).toBe(
       'https://studio.blender.org/films/spring/',
     );
-    expect(screen.getByText(/, de Blender Studio — licença/)).toBeTruthy();
+    expect(
+      screen.getByText(/, de Blender Studio \(recortado e convertido\)\. Licença/),
+    ).toBeTruthy();
   });
 
   it('run de clipe aposentado mostra o título e o crédito do clipe, não o slug', () => {
@@ -373,7 +375,9 @@ describe('RunXray', () => {
     expect(screen.getByRole('link', { name: 'Sintel' }).getAttribute('href')).toBe(
       'https://durian.blender.org/',
     );
-    expect(screen.getByText(/, de Blender Foundation — licença/)).toBeTruthy();
+    expect(
+      screen.getByText(/, de Blender Foundation \(recortado e convertido\)\. Licença/),
+    ).toBeTruthy();
   });
 
   it('tamanho abaixo de 1 MB aparece em KB', () => {

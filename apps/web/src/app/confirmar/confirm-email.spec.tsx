@@ -17,6 +17,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mock.replace }),
   useSearchParams: () => ({ get: () => mock.token }),
 }));
+const toast = vi.hoisted(() => ({ toastError: vi.fn(), showToast: vi.fn() }));
+vi.mock('../../lib/toast', () => toast);
 
 import { ConfirmEmail } from './confirm-email';
 
@@ -28,6 +30,7 @@ describe('ConfirmEmail', () => {
     mock.replace.mockReset();
     mock.hasSessionHint.mockReset();
     mock.token = 'tok123';
+    toast.toastError.mockReset();
   });
   afterEach(cleanup);
 
@@ -57,9 +60,7 @@ describe('ConfirmEmail', () => {
     mock.hasSessionHint.mockReturnValue(false);
     mock.apiFetch.mockRejectedValue(invalidToken);
     render(<ConfirmEmail />);
-    expect(
-      await screen.findByText('Este link de confirmação é inválido ou expirou.'),
-    ).toBeTruthy();
+    expect(await screen.findByText('Este link de confirmação é inválido ou expirou.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe('/entrar');
     expect(screen.queryByRole('button', { name: 'Reenviar e-mail de confirmação' })).toBeNull();
   });
@@ -68,9 +69,7 @@ describe('ConfirmEmail', () => {
     mock.token = null;
     mock.hasSessionHint.mockReturnValue(false);
     render(<ConfirmEmail />);
-    expect(
-      await screen.findByText('Este link de confirmação é inválido ou expirou.'),
-    ).toBeTruthy();
+    expect(await screen.findByText('Este link de confirmação é inválido ou expirou.')).toBeTruthy();
     expect(mock.apiFetch).not.toHaveBeenCalled();
   });
 
@@ -84,13 +83,19 @@ describe('ConfirmEmail', () => {
     expect(mock.apiFetch).toHaveBeenLastCalledWith('/auth/resend-confirmation', { method: 'POST' });
   });
 
-  it('falha ao reenviar mostra a mensagem da API', async () => {
+  it('falha ao reenviar vira toast de erro, não alerta inline', async () => {
     mock.hasSessionHint.mockReturnValue(true);
     mock.apiFetch.mockRejectedValueOnce(invalidToken);
-    mock.apiFetch.mockRejectedValueOnce({ status: 429, code: 'rate_limited', message: 'Calma.' });
+    const failure = { status: 429, code: 'rate_limited', message: 'Calma.' };
+    mock.apiFetch.mockRejectedValueOnce(failure);
     render(<ConfirmEmail />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' }));
-    expect(await screen.findByText('Calma.')).toBeTruthy();
+    const button = await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' });
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith(failure));
+    expect(screen.queryByText('Calma.')).toBeNull();
+    // Só o aviso do link inválido continua inline; o botão volta para tentar de novo.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   });
 
   it('outro erro mostra a mensagem da API em role=alert', async () => {

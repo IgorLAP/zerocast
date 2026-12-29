@@ -173,7 +173,9 @@ describe('PipelineDemo', () => {
     for (const item of items) {
       const license = within(item).getByRole('link', { name: 'CC BY 4.0' });
       expect(license.getAttribute('href')).toBe('https://creativecommons.org/licenses/by/4.0/');
-      expect(item.textContent).toMatch(/, de Blender Studio — licença CC BY 4\.0/);
+      expect(item.textContent).toMatch(
+        /, de Blender Studio \(recortado e convertido\)\. Licença CC BY 4\.0\./,
+      );
     }
     const work = screen.getByRole('link', { name: 'Spring' });
     expect(work.getAttribute('href')).toBe('https://studio.blender.org/films/spring/');

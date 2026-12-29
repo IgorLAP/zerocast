@@ -23,4 +23,20 @@ describe('DesignSystemElements', () => {
     expect(container.innerHTML).toBe('');
     await waitFor(() => expect(loaded).toHaveBeenCalledTimes(1));
   });
+
+  it('falha ao carregar os Web Components vai para o console', async () => {
+    vi.resetModules();
+    vi.doMock('@zerocast/design-system/elements', () => {
+      throw new Error('chunk perdido');
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { DesignSystemElements: Fresh } = await import('./design-system-elements');
+    render(<Fresh />);
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+    const [message, reason] = error.mock.calls[0] ?? [];
+    expect(message).toBe('Falha ao carregar os Web Components do Design System.');
+    // O Vitest embrulha o erro da factory; o original vem em `cause`.
+    expect(String((reason as Error).cause)).toContain('chunk perdido');
+    error.mockRestore();
+  });
 });

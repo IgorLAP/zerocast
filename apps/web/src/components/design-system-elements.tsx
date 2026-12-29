@@ -9,7 +9,10 @@ import { useEffect } from 'react';
  */
 export function DesignSystemElements() {
   useEffect(() => {
-    void import('@zerocast/design-system/elements');
+    import('@zerocast/design-system/elements').catch((error: unknown) => {
+      // Sem os elementos, os toasts e o cronômetro não aparecem; o resto da página segue.
+      console.error('Falha ao carregar os Web Components do Design System.', error);
+    });
   }, []);
   return null;
 }
