@@ -18,6 +18,13 @@ const PROCESSING_GRACE_S = 60;
 const STALE_ERROR = 'tempo esgotado';
 const NO_RENDITION_ERROR = 'nenhuma qualidade foi convertida';
 
+/** Motivo do run que a API não conseguiu entregar ao worker. */
+export const WORKER_UNAVAILABLE_ERROR = 'o worker não pôde ser acionado';
+/** Motivo dos runs ativos que a guard falha ao travar o pipeline. */
+export const COST_LOCK_ERROR = 'pausada pela trava de custo';
+/** Falhas alheias ao usuário: não gastam conversões do limite da conta. */
+export const SYSTEM_RUN_ERRORS: readonly string[] = [WORKER_UNAVAILABLE_ERROR, COST_LOCK_ERROR];
+
 export type RenditionResult =
   | { status: 'done'; durationMs: number; outputBytes: number; segmentCount: number }
   | { status: 'failed'; error: string };
