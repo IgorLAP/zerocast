@@ -47,6 +47,9 @@ export class AdminService {
   ) {}
 
   async overview(): Promise<AdminOverview> {
+    // Mesma varredura de `adminViews`: sem ela, um run travado contaria como ativo e manteria a
+    // Visão geral pollando a cada 1,5 s.
+    await this.pipeline.sweepStale();
     const now = new Date();
     const [latest, lockRows, activeRows, todayRows] = await Promise.all([
       this.latestSnapshots(),

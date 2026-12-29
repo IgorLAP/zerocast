@@ -159,6 +159,33 @@ describe('painel admin: visão geral e consumo', () => {
       const res = await get('/admin/overview', await cookieFor('admin'));
       expect((res.body as AdminOverview).runs).toEqual({ active: 2, today: 4 });
     });
+
+    it('aplica o timeout antes de contar: run travado não segura a Visão geral pollando', async () => {
+      // Com o worker falso concluindo a montagem, o run vencido fecha como `failed` na hora.
+      await app.close();
+      app = await createApp(testEnv({ fakeWorkerAutocomplete: true }));
+      db = app.get<Database>(DB);
+      const ana = await createUser('ana@x.co');
+      const [run] = await db
+        .insert(pipelineRuns)
+        .values({
+          userId: ana,
+          clipSlug: 'travado',
+          status: 'queued',
+          createdAt: new Date(Date.now() - 16 * 60_000),
+        })
+        .returning({ id: pipelineRuns.id });
+      await db
+        .insert(pipelineRenditions)
+        .values(LADDER.map((r) => ({ runId: run!.id, name: r.name })));
+      const worker = app.get<FakeWorkerInvoker>(WORKER_INVOKER, { strict: false });
+
+      const res = await get('/admin/overview', await cookieFor('demo_admin'));
+
+      expect(res.status).toBe(200);
+      expect((res.body as AdminOverview).runs).toEqual({ active: 0, today: 1 });
+      expect(worker.calls).toContainEqual({ action: 'assemble', runId: run!.id });
+    });
   });
 
   describe('GET /admin/usage', () => {
