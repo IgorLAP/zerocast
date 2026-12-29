@@ -1,7 +1,8 @@
+import { LOCK_THRESHOLD } from '@zerocast/contracts';
 import type { MeasureOutcome } from './usage.js';
 
 /** Fração da cota que dispara a trava. */
-const LOCK_AT = 0.8;
+const LOCK_AT = LOCK_THRESHOLD;
 /** Medições seguidas com erro até a guard travar por precaução (falha fechada). */
 const MAX_FAILURES = 3;
 const UNAVAILABLE = 'medição indisponível';

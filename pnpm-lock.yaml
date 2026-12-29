@@ -252,6 +252,9 @@ importers:
       '@zerocast/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog
+      '@zerocast/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@zerocast/db':
         specifier: workspace:*
         version: link:../../packages/db
