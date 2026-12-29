@@ -17,7 +17,10 @@ describe('seed', () => {
 
   it('é idempotente e nunca altera a senha de um admin existente', async () => {
     const { db } = handle;
-    await seed(db, { adminEmail: '  Admin@Example.com ', adminInitialPassword: 'primeira-senha-1' });
+    await seed(db, {
+      adminEmail: '  Admin@Example.com ',
+      adminInitialPassword: 'primeira-senha-1',
+    });
     const [first] = await db.select().from(users);
     await seed(db, { adminEmail: 'admin@example.com', adminInitialPassword: 'segunda-senha-2' });
 
@@ -29,16 +32,41 @@ describe('seed', () => {
     expect(all[0]?.passwordHash).toBe(first?.passwordHash);
   });
 
-  it('atualiza metadados de filmes existentes sem republicar', async () => {
+  it('preserva os campos editoriais e restaura os técnicos', async () => {
     const { db } = handle;
     await seed(db, {});
+    const [original] = await db.select().from(films).where(eq(films.slug, 'sintel'));
     await db
       .update(films)
-      .set({ title: 'Alterado', published: false })
+      .set({
+        title: 'Alterado',
+        synopsis: 'Sinopse do admin',
+        year: 1999,
+        durationSeconds: 7,
+        published: false,
+        posterPath: 'outro/poster.jpg',
+      })
       .where(eq(films.slug, 'sintel'));
     await seed(db, {});
     const [sintel] = await db.select().from(films).where(eq(films.slug, 'sintel'));
-    expect(sintel).toMatchObject({ title: 'Sintel', published: false });
+    expect(sintel).toMatchObject({
+      title: 'Alterado',
+      synopsis: 'Sinopse do admin',
+      year: 1999,
+      durationSeconds: 7,
+      published: false,
+      posterPath: original?.posterPath,
+    });
+  });
+
+  it('um filme apagado volta inteiro e publicado no seed seguinte', async () => {
+    const { db } = handle;
+    await seed(db, {});
+    const [original] = await db.select().from(films).where(eq(films.slug, 'sintel'));
+    await db.delete(films).where(eq(films.slug, 'sintel'));
+    await seed(db, {});
+    const [sintel] = await db.select().from(films).where(eq(films.slug, 'sintel'));
+    expect(sintel).toMatchObject({ title: original?.title, published: true });
   });
 
   it('não cria admin sem e-mail ou senha', async () => {

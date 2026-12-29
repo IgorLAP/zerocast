@@ -69,13 +69,21 @@ function isUniqueViolation(error: unknown): boolean {
   return code(error) === '23505' || code((error as { cause?: unknown } | null)?.cause) === '23505';
 }
 
-/** Grava um filme completo e suas legendas; filme novo nasce publicado, o existente mantém `published`. */
+/**
+ * Seed de um filme: o novo nasce inteiro e publicado; o existente só tem os campos técnicos
+ * (pôster, master, licença, legendas) restaurados. Título, sinopse, ano, duração e `published`
+ * são do admin e sobrevivem a todo deploy.
+ */
 export async function upsertFilm(tx: Tx, film: Film): Promise<void> {
-  const columns = { ...toColumns(film), updatedAt: new Date() };
+  const technical = toColumns({
+    posterPath: film.posterPath,
+    masterPath: film.masterPath,
+    license: film.license,
+  });
   await tx
     .insert(films)
-    .values({ slug: film.slug, ...columns, published: true } as typeof films.$inferInsert)
-    .onConflictDoUpdate({ target: films.slug, set: columns });
+    .values({ slug: film.slug, ...toColumns(film), published: true } as typeof films.$inferInsert)
+    .onConflictDoUpdate({ target: films.slug, set: { ...technical, updatedAt: new Date() } });
   await replaceSubtitles(tx, film.slug, film.subtitles);
 }
 
