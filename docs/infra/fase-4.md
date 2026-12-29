@@ -8,7 +8,7 @@ Segredos (chaves, tokens) **nunca** vão para arquivo versionado nem para o chat
 
 ## 4a: clipes novos
 
-Os clipes da demonstração passam a vir de três filmes do Blender Studio, fora do catálogo, cada um com pôster próprio: `sprite-fright-clip` (Sprite Fright), `spring-clip` (Spring) e `cosmos-laundromat-clip` (Cosmos Laundromat). Os slugs, créditos e licenças estão em `packages/catalog/src/demo-clips.ts`.
+Os clipes da demonstração passam a vir de três filmes abertos da Blender Foundation (baixados no Blender Studio), fora do catálogo, cada um com pôster próprio: `sprite-fright-clip` (Sprite Fright), `spring-clip` (Spring) e `cosmos-laundromat-clip` (Cosmos Laundromat). Os slugs, créditos e licenças estão em `packages/catalog/src/demo-clips.ts`.
 
 O `media:clip` recorta o trecho, envia a fonte para `demo/sources/<clipSlug>.mp4` (privada, `private, no-store`) e, na mesma execução, gera o pôster a partir do quadro do meio do trecho (JPEG com 1280 de largura) e o envia para `demo/posters/<clipSlug>.jpg` (público, servido pelo cache do Cloudflare em `media.zerocast.dev`). Nenhum dos dois prefixos casa com as regras de expiração do R2 (`demo/runs/` e `m/demo-`).
 
@@ -26,9 +26,17 @@ Baixe cada filme na página oficial do Blender Studio, na maior resolução disp
 | `spring-clip` | https://studio.blender.org/films/spring/ |
 | `cosmos-laundromat-clip` | https://studio.blender.org/films/cosmos-laundromat/ |
 
-### Passo 2. Conferir a licença (Igor, antes do merge)
+### Passo 2. Licenças (conferidas em 2026-12-29)
 
-Em cada uma das três páginas, confirme que o filme está sob **CC BY 4.0** e que o crédito é do **Blender Studio**. Se algum estiver sob outra licença (por exemplo, CC BY-ND, ou uma versão diferente da CC BY), **não suba o clipe**: avise para o `demo-clips.ts` ser ajustado antes do merge.
+As licenças e atribuições abaixo foram conferidas pelo Igor nas páginas oficiais e já estão em `packages/catalog/src/demo-clips.ts`; a `/pipeline` mostra o crédito "Trecho de <obra>, de Blender Foundation (recortado e convertido). Licença <licença>.":
+
+| Clipe | Licença | Atribuição pedida pela página |
+|---|---|---|
+| `sprite-fright-clip` | CC BY 1.0 | (CC) Blender Foundation \| studio.blender.org |
+| `spring-clip` | CC BY 4.0 | © Blender Foundation \| cloud.blender.org/spring |
+| `cosmos-laundromat-clip` | CC BY 3.0 | (CC) Blender Foundation \| gooseberry.blender.org |
+
+Se trocar algum filme, confira a licença dele antes e ajuste o `demo-clips.ts` antes do merge. Só suba filme sob CC BY (sem ND, que proíbe o recorte).
 
 ### Passo 3. Gerar os pacotes de que a CLI depende
 

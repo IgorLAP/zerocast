@@ -360,10 +360,10 @@ describe('RunXray', () => {
     const license = screen.getByRole('link', { name: 'CC BY 4.0' });
     expect(license.getAttribute('href')).toBe('https://creativecommons.org/licenses/by/4.0/');
     expect(screen.getByRole('link', { name: 'Spring' }).getAttribute('href')).toBe(
-      'https://studio.blender.org/films/spring/',
+      'https://cloud.blender.org/spring',
     );
     expect(
-      screen.getByText(/, de Blender Studio \(recortado e convertido\)\. Licença/),
+      screen.getByText(/, de Blender Foundation \(recortado e convertido\)\. Licença/),
     ).toBeTruthy();
   });
 

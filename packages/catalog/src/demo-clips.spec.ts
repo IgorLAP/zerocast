@@ -21,6 +21,38 @@ describe('demoClips', () => {
     }
   });
 
+  it('crédito e licença de cada clipe ativo são os das páginas oficiais dos filmes', () => {
+    const byClip = Object.fromEntries(
+      demoClips.map((c) => [c.slug, { credit: c.credit, license: c.license }]),
+    );
+    expect(byClip).toEqual({
+      'sprite-fright-clip': {
+        credit: {
+          work: 'Sprite Fright',
+          author: 'Blender Foundation',
+          url: 'https://studio.blender.org/films/sprite-fright/',
+        },
+        license: { name: 'CC BY 1.0', url: 'https://creativecommons.org/licenses/by/1.0/' },
+      },
+      'spring-clip': {
+        credit: {
+          work: 'Spring',
+          author: 'Blender Foundation',
+          url: 'https://cloud.blender.org/spring',
+        },
+        license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+      },
+      'cosmos-laundromat-clip': {
+        credit: {
+          work: 'Cosmos Laundromat',
+          author: 'Blender Foundation',
+          url: 'https://gooseberry.blender.org/',
+        },
+        license: { name: 'CC BY 3.0', url: 'https://creativecommons.org/licenses/by/3.0/' },
+      },
+    });
+  });
+
   it('clipes de 20 s, a duração de CLIP_SECONDS', () => {
     expect(CLIP_SECONDS).toBe(20);
     for (const c of demoClips) expect(c.durationSeconds).toBe(CLIP_SECONDS);

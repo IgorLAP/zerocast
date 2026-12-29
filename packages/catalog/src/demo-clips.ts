@@ -4,17 +4,30 @@ import { getFilm } from './catalog.js';
 /** Duração dos clipes da demonstração; também a duração padrão do recorte no `media:clip`. */
 export const CLIP_SECONDS = 20;
 
-const CC_BY_4 = { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' };
+/** Licenças CC BY, conforme a página oficial de cada filme. */
+const CC_BY = {
+  '1.0': { name: 'CC BY 1.0', url: 'https://creativecommons.org/licenses/by/1.0/' },
+  '3.0': { name: 'CC BY 3.0', url: 'https://creativecommons.org/licenses/by/3.0/' },
+  '4.0': { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+} as const;
 
-/** Clipe ativo de um filme do Blender Studio, fora do catálogo, com pôster próprio. */
-function blenderStudioClip(slug: string, work: string, filmPage: string): DemoClip {
+/**
+ * Clipe ativo de um filme aberto da Blender Foundation, fora do catálogo, com pôster próprio.
+ * `attributionUrl` e `version` vêm da seção de licença da página oficial do filme.
+ */
+function blenderClip(
+  slug: string,
+  work: string,
+  attributionUrl: string,
+  version: keyof typeof CC_BY,
+): DemoClip {
   return {
     slug,
     title: `${work} (clipe)`,
     durationSeconds: CLIP_SECONDS,
     posterPath: `demo/posters/${slug}.jpg`,
-    credit: { work, author: 'Blender Studio', url: filmPage },
-    license: CC_BY_4,
+    credit: { work, author: 'Blender Foundation', url: attributionUrl },
+    license: { ...CC_BY[version] },
     retired: false,
   };
 }
@@ -34,18 +47,25 @@ function retiredClip(filmSlug: string, projectPage: string): DemoClip {
   };
 }
 
-/** Clipes que aceitam run novo. As licenças são conferidas pelo Igor antes do merge. */
+/**
+ * Clipes que aceitam run novo. Licenças e atribuições conferidas pelo Igor em 2026-12-29 nas
+ * páginas oficiais: Sprite Fright (CC BY 1.0, "(CC) Blender Foundation | studio.blender.org"),
+ * Spring (CC BY 4.0, "© Blender Foundation | cloud.blender.org/spring") e Cosmos Laundromat
+ * (CC BY 3.0, "(CC) Blender Foundation | gooseberry.blender.org").
+ */
 export const demoClips: readonly DemoClip[] = [
-  blenderStudioClip(
+  blenderClip(
     'sprite-fright-clip',
     'Sprite Fright',
     'https://studio.blender.org/films/sprite-fright/',
+    '1.0',
   ),
-  blenderStudioClip('spring-clip', 'Spring', 'https://studio.blender.org/films/spring/'),
-  blenderStudioClip(
+  blenderClip('spring-clip', 'Spring', 'https://cloud.blender.org/spring', '4.0'),
+  blenderClip(
     'cosmos-laundromat-clip',
     'Cosmos Laundromat',
-    'https://studio.blender.org/films/cosmos-laundromat/',
+    'https://gooseberry.blender.org/',
+    '3.0',
   ),
 ];
 
