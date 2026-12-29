@@ -19,9 +19,10 @@ Origem de todos: revisão final da fase 4a (2026-12-29).
 - O cronômetro do `<zc-status>` não corrige o relógio do cliente pelo do servidor: a spec (§4.3) pede "corrigido a cada resposta", e o plano reduziu a um clamp em 0 (tempo negativo vira 0).
 - O status da `/pipeline` não tem guarda de sequência: uma resposta antiga que chegue depois pode sobrescrever a nova (se corrige no fetch seguinte).
 - O CI baixa o Chromium do Playwright em toda execução; falta cache de `~/.cache/ms-playwright`.
-- Testes instáveis: "retoma o run atual" em `pipeline-demo.spec.tsx` falha cerca de 1 vez em 3, e o primeiro spec do e2e (`account.cy.ts`) às vezes falha porque a API ainda não subiu.
+- Testes instáveis: "retoma o run atual" em `pipeline-demo.spec.tsx` falha cerca de 1 vez em 3 (e "run que falha pela trava busca o status de novo e mostra o aviso de trava", no mesmo arquivo, também já falhou), e o primeiro spec do e2e (`account.cy.ts`) às vezes falha porque a API ainda não subiu.
 - `<zc-status>` com `started-at` inválido mantém o intervalo de 100 ms rodando; o `tsconfig.spec` do design-system declara os tipos `vitest/globals` e `node`, mas os specs não usam globais.
 - Toaster: o leitor de tela lê o "Fechar" junto com a mensagem; a borda do toast de erro usa `--zc-color-focus` (falta um token de erro?).
 - Exceção larga no ESLint: `'@zerocast/design-system/*'` em `checkDynamicDependenciesExceptions`.
 - Reenvio da confirmação: o delete do token novo não tem `try/catch` (um 500 ali mascara o 502); o rate limit é consumido mesmo quando o envio falha (decisão consciente).
-- Higiene de teste da 4a: a remoção do listener de `visibilitychange` não tem teste; `visibility` não é reiniciado no `beforeEach`; há um cast em `run-history.spec`; `CC_BY_4` é compartilhado sem `Object.freeze`; o teste de slugs únicos é tautológico.
+- As fontes dos clipes (`demo/sources/*.mp4`) abrem pela URL pública de `media.zerocast.dev` (desde a fase 3): só o worker precisa lê-las, pelo token do R2. Bloquear o prefixo com uma regra da Cloudflare (WAF ou regra de cache/redirecionamento) no Terraform. Risco baixo: trechos de 20 s de filmes CC BY. Visto em 2026-12-29.
+- Higiene de teste da 4a: a remoção do listener de `visibilitychange` não tem teste; `visibility` não é reiniciado no `beforeEach`; há um cast em `run-history.spec`; o teste de slugs únicos é tautológico.
