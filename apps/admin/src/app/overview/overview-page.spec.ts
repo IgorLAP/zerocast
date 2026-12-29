@@ -1,0 +1,278 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { screen } from '@testing-library/dom';
+import type { AdminOverview, Me } from '@zerocast/contracts';
+import { ApiClient, ApiError } from '../core/api';
+import { SessionService } from '../core/session';
+import { toastError } from '../core/toast';
+import { OverviewPage } from './overview-page';
+
+vi.mock('../core/toast', () => ({ toastError: vi.fn() }));
+
+const HINT = 'Ação disponível apenas para o administrador. Este é um modo demonstração.';
+
+const unlocked: AdminOverview['lock'] = {
+  locked: false,
+  reason: null,
+  lockedAt: null,
+  releasedAt: null,
+  consecutiveFailures: 0,
+};
+
+function overview(patch: Partial<AdminOverview> = {}): AdminOverview {
+  return {
+    usage: [
+      {
+        metric: 'lambdaRequests',
+        value: 850_000,
+        limit: 1_000_000,
+        percent: 85,
+        takenAt: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        metric: 'r2StorageGb',
+        value: 1.2,
+        limit: 10,
+        percent: 12,
+        takenAt: '2026-12-29T11:00:00.000Z',
+      },
+    ],
+    lock: unlocked,
+    runs: { active: 2, today: 7 },
+    ...patch,
+  };
+}
+
+const locked: AdminOverview['lock'] = {
+  locked: true,
+  reason: 'lambdaRequests em 85,0%',
+  lockedAt: '2026-12-29T09:30:00.000Z',
+  releasedAt: null,
+  consecutiveFailures: 3,
+};
+
+const localTime = (iso: string) =>
+  new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(
+    new Date(iso),
+  );
+
+describe('OverviewPage', () => {
+  let get: ReturnType<typeof vi.fn>;
+  let post: ReturnType<typeof vi.fn>;
+
+  async function render(role: Me['role'] = 'admin') {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ApiClient, useValue: { get, post } },
+        {
+          provide: SessionService,
+          useValue: { canWrite: signal(role === 'admin'), isDemo: signal(role === 'demo_admin') },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(OverviewPage);
+    document.body.append(fixture.nativeElement as HTMLElement);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  /** O `<zc-confirm>` não é definido no jsdom: o teste decide a resposta do diálogo. */
+  function answerConfirm(confirmed: boolean) {
+    const confirm = document.querySelector('zc-confirm') as HTMLElement & {
+      open: () => Promise<boolean>;
+    };
+    confirm.open = vi.fn().mockResolvedValue(confirmed);
+    return confirm;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    get = vi.fn();
+    post = vi.fn();
+  });
+
+  afterEach(() => document.body.replaceChildren());
+
+  it('mostra o carregamento enquanto o overview não chega', async () => {
+    get.mockReturnValue(new Promise(() => undefined));
+    await render();
+
+    const loading = document.querySelector('.zc-loading[role="status"]');
+    expect(loading?.querySelector('.zc-spinner')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/admin/overview');
+  });
+
+  it('consumo do mês: rótulo, meter, percentual em texto, destaque a partir de 80% e última medição', async () => {
+    get.mockResolvedValue(overview());
+    await render();
+
+    const lambda = screen.getByText('Requisições da Lambda').closest('li') as HTMLElement;
+    const meter = lambda.querySelector('meter') as HTMLMeterElement;
+    expect(meter.value).toBe(85);
+    expect(meter.min).toBe(0);
+    expect(meter.max).toBe(100);
+    expect(meter.low).toBe(80);
+    expect(meter.high).toBe(80);
+    expect(meter.optimum).toBe(0);
+    expect(lambda.textContent).toContain('85,0% de 1.000.000');
+    expect(lambda.classList).toContain('admin-usage--alert');
+
+    const r2 = screen.getByText('Armazenamento do R2 (GB)').closest('li') as HTMLElement;
+    expect(r2.textContent).toContain('12,0% de 10');
+    expect(r2.classList).not.toContain('admin-usage--alert');
+
+    expect(
+      screen.getByText(`Última medição: ${localTime('2026-12-29T11:00:00.000Z')}`),
+    ).toBeTruthy();
+  });
+
+  it('exatamente 80% já é destacado', async () => {
+    get.mockResolvedValue(
+      overview({
+        usage: [
+          {
+            metric: 'sqsRequests',
+            value: 800_000,
+            limit: 1_000_000,
+            percent: 80,
+            takenAt: '2026-12-29T10:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    await render();
+
+    const row = screen.getByText('Requisições do SQS').closest('li') as HTMLElement;
+    expect(row.classList).toContain('admin-usage--alert');
+  });
+
+  it('sem medições no mês mostra o texto', async () => {
+    get.mockResolvedValue(overview({ usage: [] }));
+    await render();
+
+    expect(screen.getByText('Ainda não há medições neste mês.')).toBeTruthy();
+    expect(document.querySelector('meter')).toBeNull();
+    expect(screen.queryByText(/Última medição/)).toBeNull();
+  });
+
+  it('trava desligada: estado, falhas e nenhum botão', async () => {
+    get.mockResolvedValue(overview());
+    await render();
+
+    expect(screen.getByText('Desligada')).toBeTruthy();
+    expect(screen.getByText('Falhas seguidas de medição: 0')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Liberar trava' })).toBeNull();
+  });
+
+  it('trava ligada mostra hora e motivo', async () => {
+    get.mockResolvedValue(overview({ lock: locked }));
+    await render();
+
+    expect(
+      screen.getByText(
+        `Ligada desde ${localTime('2026-12-29T09:30:00.000Z')}: lambdaRequests em 85,0%`,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Falhas seguidas de medição: 3')).toBeTruthy();
+  });
+
+  it('trava ligada sem hora nem motivo registrados mostra só "Ligada"', async () => {
+    get.mockResolvedValue(overview({ lock: { ...locked, lockedAt: null, reason: null } }));
+    await render();
+
+    expect(screen.getByText('Ligada')).toBeTruthy();
+  });
+
+  it('fila agora: contagens e link para a fila', async () => {
+    get.mockResolvedValue(overview());
+    await render();
+
+    expect(screen.getByText('2 em andamento · 7 hoje')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ver fila' }).getAttribute('href')).toBe('/fila');
+  });
+
+  it('demo_admin: "Liberar trava" desabilitado com a dica exata e nenhum POST ao clicar', async () => {
+    get.mockResolvedValue(overview({ lock: locked }));
+    await render('demo_admin');
+
+    const button = screen.getByRole('button', { name: 'Liberar trava' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const hintId = button.getAttribute('aria-describedby') as string;
+    expect(document.getElementById(hintId)?.textContent?.trim()).toBe(HINT);
+
+    const confirm = answerConfirm(true);
+    button.click();
+    await Promise.resolve();
+
+    expect(confirm.open).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('admin: cancelar no diálogo não chama POST', async () => {
+    get.mockResolvedValue(overview({ lock: locked }));
+    const fixture = await render('admin');
+    const button = screen.getByRole('button', { name: 'Liberar trava' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.hasAttribute('aria-describedby')).toBe(false);
+    expect(screen.queryByText(HINT)).toBeNull();
+
+    const confirm = answerConfirm(false);
+    button.click();
+    await fixture.whenStable();
+
+    expect(confirm.open).toHaveBeenCalled();
+    expect(confirm.getAttribute('heading')).toBe('Liberar a trava de custo?');
+    expect(confirm.getAttribute('message')).toBe(
+      'As conversões voltam a ser aceitas. Confira o consumo antes.',
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('admin: confirmar chama POST /admin/cost-lock/release e recarrega o overview', async () => {
+    get.mockResolvedValueOnce(overview({ lock: locked })).mockResolvedValueOnce(overview());
+    post.mockResolvedValue(undefined);
+    const fixture = await render('admin');
+
+    answerConfirm(true);
+    screen.getByRole('button', { name: 'Liberar trava' }).click();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(post).toHaveBeenCalledWith('/admin/cost-lock/release');
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Desligada')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Liberar trava' })).toBeNull();
+  });
+
+  it('admin: erro ao liberar vira toast com a mensagem da API', async () => {
+    get.mockResolvedValue(overview({ lock: locked }));
+    post.mockRejectedValue(new ApiError(403, 'forbidden', 'Sem permissão.'));
+    const fixture = await render('admin');
+
+    answerConfirm(true);
+    screen.getByRole('button', { name: 'Liberar trava' }).click();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(toastError).toHaveBeenCalledWith('Sem permissão.');
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('falha ao carregar mostra a mensagem e "Tentar novamente" refaz a busca', async () => {
+    get
+      .mockRejectedValueOnce(new ApiError(500, 'unknown', 'Erro no servidor.'))
+      .mockResolvedValueOnce(overview());
+    const fixture = await render();
+
+    expect(screen.getByRole('alert').textContent).toContain('Erro no servidor.');
+    screen.getByRole('button', { name: 'Tentar novamente' }).click();
+    await fixture.whenStable();
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Requisições da Lambda')).toBeTruthy();
+  });
+});

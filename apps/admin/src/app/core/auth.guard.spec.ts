@@ -11,11 +11,9 @@ import { ApiClient, ApiError } from './api';
 import { authGuard, sessionGuard } from './auth.guard';
 import { leaveTo } from './navigation';
 import { SessionService } from './session';
-import { toastError } from './toast';
 
 // jsdom não deixa trocar window.location: a saída para o login passa por leaveTo.
 vi.mock('./navigation', () => ({ leaveTo: vi.fn() }));
-vi.mock('./toast', () => ({ toastError: vi.fn() }));
 
 const LOGIN_URL = 'https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev';
 
@@ -28,7 +26,7 @@ const me = (role: Me['role']): Me => ({
 
 function run(guard: CanActivateFn) {
   return TestBed.runInInjectionContext(() =>
-    guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+    guard({} as ActivatedRouteSnapshot, { url: '/consumo' } as RouterStateSnapshot),
   );
 }
 
@@ -66,6 +64,15 @@ describe('guards de sessão', () => {
       await expect(run(authGuard)).resolves.toBe(true);
     });
 
+    it('nega por padrão: papel inesperado vai para /ativar', async () => {
+      get.mockResolvedValue(me('superuser' as Me['role']));
+
+      const result = await run(authGuard);
+
+      expect(result).toBeInstanceOf(UrlTree);
+      expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe('/ativar');
+    });
+
     it('com a sessão já carregada não busca /me de novo', async () => {
       get.mockResolvedValue(me('admin'));
       await TestBed.inject(SessionService).load();
@@ -75,13 +82,25 @@ describe('guards de sessão', () => {
       expect(get).not.toHaveBeenCalled();
     });
 
-    it('falha que não é 401 nega sem redirecionar e avisa', async () => {
+    it('falha que não é 401 nega sem redirecionar e guarda a falha para a raiz mostrar', async () => {
       get.mockRejectedValue(new ApiError(0, 'unknown', 'Sem servidor.'));
 
       await expect(run(authGuard)).resolves.toBe(false);
 
       expect(leaveTo).not.toHaveBeenCalled();
-      expect(toastError).toHaveBeenCalledWith('Sem servidor.');
+      expect(TestBed.inject(SessionService).loadFailure()).toEqual({
+        message: 'Sem servidor.',
+        url: '/consumo',
+      });
+    });
+
+    it('sessão carregada depois de uma falha limpa a falha', async () => {
+      const session = TestBed.inject(SessionService);
+      session.loadFailure.set({ message: 'Sem servidor.', url: '/' });
+      get.mockResolvedValue(me('admin'));
+
+      await expect(run(authGuard)).resolves.toBe(true);
+      expect(session.loadFailure()).toBeNull();
     });
   });
 
