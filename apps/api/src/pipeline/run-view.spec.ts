@@ -101,17 +101,17 @@ describe('toRunView', () => {
     }
   });
 
-  it('ready há menos de 24 h → masterUrlPath', () => {
-    const view = toRunView(run({ status: 'ready', readyAt: ago(23 * HOUR) }), [], NOW);
+  it('ready há menos de 23 h → masterUrlPath', () => {
+    const view = toRunView(run({ status: 'ready', readyAt: ago(22 * HOUR) }), [], NOW);
     expect(view).toMatchObject({
-      readyAt: ago(23 * HOUR).toISOString(),
+      readyAt: ago(22 * HOUR).toISOString(),
       masterUrlPath: 'm/demo-run-1/master.m3u8',
       expired: false,
     });
   });
 
-  it('ready há mais de 24 h → expirado, sem masterUrlPath', () => {
-    const view = toRunView(run({ status: 'ready', readyAt: ago(25 * HOUR) }), [], NOW);
+  it('ready há mais de 23 h → expirado antes de o ciclo de vida do R2 (1 dia) apagar os segmentos', () => {
+    const view = toRunView(run({ status: 'ready', readyAt: ago(23 * HOUR + 60_000) }), [], NOW);
     expect(view).toMatchObject({ masterUrlPath: null, expired: true });
   });
 

@@ -17,7 +17,7 @@ export interface DatabaseHandle {
  */
 const CONNECT_TIMEOUT_MS = 3000;
 
-/** Pool com `max: 1` na Lambda (produção); `ssl` quando a URL pede `sslmode=require`. */
+/** Pool com `max: 1` na Lambda (produção); `ssl` quando a URL pede `sslmode=require` ou `verify-full`. */
 export function createDatabase(
   env: Pick<Env, 'databaseUrl' | 'nodeEnv'>,
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
@@ -26,7 +26,7 @@ export function createDatabase(
     {
       connectionString: env.databaseUrl,
       max: env.nodeEnv === 'production' ? 1 : 10,
-      ssl: env.databaseUrl.includes('sslmode=require') ? true : undefined,
+      ssl: /sslmode=(require|verify-full)/.test(env.databaseUrl) ? true : undefined,
       connectionTimeoutMillis: connectTimeoutMs,
     },
     new Logger('Database'),

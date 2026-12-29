@@ -12,9 +12,16 @@ import {
 } from '@nestjs/common';
 import { getDemoClip } from '@zerocast/catalog';
 import type { PipelineRunListView, PipelineRunView, PipelineStatusView } from '@zerocast/contracts';
-import { costLock, markStaleRenditions, pipelineRenditions, pipelineRuns } from '@zerocast/db';
+import {
+  costLock,
+  markStaleRenditions,
+  pipelineRenditions,
+  pipelineRuns,
+  SYSTEM_RUN_ERRORS,
+  WORKER_UNAVAILABLE_ERROR,
+} from '@zerocast/db';
 import { LADDER } from '@zerocast/hls';
-import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, notInArray, sql } from 'drizzle-orm';
 import type { SessionUser } from '../auth/sessions.service.js';
 import { ENV, type Env } from '../config/env.js';
 import { DB, type Database } from '../db/db.module.js';
@@ -23,7 +30,10 @@ import { WORKER_INVOKER, type WorkerInvoker } from './worker-invoker.js';
 
 /** Runs criados por dia UTC, somando todas as contas. */
 export const DAILY_RUN_QUOTA = 20;
-/** Runs criados por conta por dia UTC, falhos inclusive: uma conta não monopoliza a cota global. */
+/**
+ * Runs criados por conta por dia UTC: uma conta não monopoliza a cota global. Falhos contam,
+ * menos os de falha alheia ao usuário (worker indisponível, trava de custo).
+ */
 export const ACCOUNT_DAILY_RUN_QUOTA = 3;
 /** Um run concluído continua sendo o "atual" da conta por este tempo (e a janela do histórico). */
 const CURRENT_WINDOW_MS = 24 * 3_600_000;
@@ -31,7 +41,6 @@ const CURRENT_WINDOW_MS = 24 * 3_600_000;
 const HISTORY_LIMIT = 10;
 /** Chave do `pg_advisory_xact_lock` que serializa a criação de runs (cota diária global). */
 const CREATE_LOCK_KEY = sql`hashtext('zerocast:pipeline:create-run')`;
-const WORKER_UNAVAILABLE = 'o worker não pôde ser acionado';
 const ACTIVE = ['queued', 'processing'] as const;
 
 function startOfUtcDay(now: Date): Date {
@@ -146,7 +155,7 @@ export class PipelineService {
     const failure = results.find((r) => r.status === 'rejected');
     if (failure) {
       this.logger.error(`Falha ao acionar o worker do run ${runId}`, failure.reason);
-      await this.failRun(runId, WORKER_UNAVAILABLE);
+      await this.failRun(runId, WORKER_UNAVAILABLE_ERROR);
       throw new BadGatewayException({
         code: 'worker_unavailable',
         message: 'Não foi possível iniciar a conversão. Tente de novo em instantes.',
@@ -232,7 +241,10 @@ export class PipelineService {
     );
   }
 
-  /** Runs criados no dia UTC de `now`, de todas as contas ou só da `userId`; falhos contam. */
+  /**
+   * Runs criados no dia UTC de `now`. Na cota global contam todos, falhos inclusive; no limite
+   * da conta (`userId`), as falhas de sistema ficam de fora.
+   */
   private async runsToday(
     db: Pick<Database, 'select'>,
     now: Date,
@@ -245,6 +257,9 @@ export class PipelineService {
         and(
           gte(pipelineRuns.createdAt, startOfUtcDay(now)),
           userId ? eq(pipelineRuns.userId, userId) : undefined,
+          userId
+            ? notInArray(sql`coalesce(${pipelineRuns.error}, '')`, [...SYSTEM_RUN_ERRORS])
+            : undefined,
         ),
       );
     return row?.value ?? 0;

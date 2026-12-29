@@ -70,7 +70,7 @@ Ferramentas no seu computador (Git Bash): Terraform **1.17.3** (ou outro 1.17.x 
 ### Passo 1. Neon (Postgres)
 
 1. Em https://console.neon.tech, crie o projeto `zerocast` no plano **Free**, região **AWS South America East 1 (São Paulo)** (`sa-east-1`), Postgres na versão padrão. O banco padrão pode se chamar `zerocast`.
-2. Em **Connect**, copie duas connection strings (com `sslmode=require`) e guarde no gerenciador de senhas, **sem colar no chat**:
+2. Em **Connect**, copie duas connection strings e troque o `sslmode=require` do fim por `sslmode=verify-full` (o driver `pg` já trata `require` como `verify-full` e avisa no log) e guarde no gerenciador de senhas, **sem colar no chat**:
    - **Pooled** (o host tem `-pooler`): vai para a Lambda, no parâmetro SSM `/zerocast/api/DATABASE_URL` (passo 4).
    - **Direta** (sem `-pooler`): usada nas migrações e no seed, no segredo `DATABASE_URL_DIRECT` do GitHub (passo 8).
 3. O plano Free do Neon suspende o banco ocioso e para ao atingir a cota (não cobra excedente). Não cadastre cartão.
@@ -143,7 +143,7 @@ A Lambda reserva 5 execuções simultâneas, e a AWS exige que sobrem pelo menos
 aws lambda get-account-settings --profile zerocast --region sa-east-1 --query AccountLimit.ConcurrentExecutions
 ```
 
-Se der `10`, peça aumento em **Service Quotas → AWS Lambda → Concurrent executions** (gratuito; o padrão é 1000). Se não quiser esperar, avise o agente para tirar a concorrência reservada temporariamente.
+Se der `10`, peça aumento em **Service Quotas → AWS Lambda → Concurrent executions** (gratuito; o padrão é 1000). Se não quiser esperar, tire temporariamente a concorrência reservada da API (`reserved_concurrent_executions` em `infra/terraform/lambda.tf`) e volte com ela quando a cota subir.
 
 #### 4.4 Parâmetros SSM
 
@@ -262,7 +262,7 @@ terraform plan   # esperado: No changes
 O provider da AWS (6.74) tem o recurso `aws_pricingplanmanager_subscription`, mas a assinatura do plano CloudFront exige uma web ACL do WAF entre os recursos. Criada pelo Terraform, essa web ACL seria cobrada por hora até a assinatura entrar em vigor (e para sempre, se a assinatura falhasse). Pelo console, o plano cria e cobre a web ACL de uma vez. Por isso este passo é manual; o Terraform já ignora a web ACL que o plano associa à distribuição (`ignore_changes = [web_acl_id]`).
 
 1. Em **CloudFront → Distributions**, abra a distribuição de `api.zerocast.dev` (ID em `terraform output cloudfront_distribution_id`).
-   Antes de assinar, confira na página do plano de preço que o plano **Free** aceita esta distribuição: origem customizada (a Function URL) e política de requisição de origem gerenciada (`Managed-AllViewerExceptHostHeader`). Política de origem customizada deixa o Free e o Pro desabilitados (tooltip "custom origin request policies"); por isso o Terraform usa a gerenciada. Se o console disser que ela não é elegível, ou se o Free não aparecer como opção, **pare aqui e avise o agente/controlador**, com um print da mensagem. Não deixe a distribuição no modelo pago por uso (*pay-as-you-go*) sem avisar: se for preciso, desative a distribuição (**Disable**) até decidirmos.
+   Antes de assinar, confira na página do plano de preço que o plano **Free** aceita esta distribuição: origem customizada (a Function URL) e política de requisição de origem gerenciada (`Managed-AllViewerExceptHostHeader`). Política de origem customizada deixa o Free e o Pro desabilitados (tooltip "custom origin request policies"); por isso o Terraform usa a gerenciada. Se o console disser que ela não é elegível, ou se o Free não aparecer como opção, **pare aqui** e guarde um print da mensagem antes de decidir o que fazer. Não deixe a distribuição no modelo pago por uso (*pay-as-you-go*) sem avisar: se for preciso, desative a distribuição (**Disable**) até decidirmos.
 2. Procure a seção/aba de **plano de preço** (Pricing plan / Flat-rate plan) e escolha **Free** (US$ 0/mês, 1 milhão de requisições e 100 GB por mês, sem cobrança de excedente). Aceite a criação da web ACL proposta pelo assistente.
 3. Confirme que o plano aparece como **Free** e **ativo**. Tire um print.
 4. Rode `terraform plan` de novo: não deve haver mudanças.

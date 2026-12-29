@@ -494,6 +494,50 @@ describe('pipeline de conversão', () => {
     expect((await createRun(b.cookie)).status).toBe(202);
   });
 
+  it('GET /pipeline/status com sessão a renovar → Set-Cookie com a nova validade', async () => {
+    const { cookie } = await createUser('a@x.co');
+    await db.update(sessions).set({ lastSeenAt: new Date(Date.now() - 2 * 86_400_000) });
+    const res = await getStatus(cookie);
+    expect(res.status).toBe(200);
+    const [session] = await db.select().from(sessions);
+    const setCookie = (res.headers['set-cookie'] as unknown as string[]).join('; ');
+    expect(setCookie).toContain(cookie);
+    expect(setCookie).toContain(`Expires=${session!.expiresAt.toUTCString()}`);
+  });
+
+  it('runs falhos por worker indisponível ou trava de custo não contam no limite da conta', async () => {
+    const a = await createUser('a@x.co');
+    const failed = (error: string) => ({
+      userId: a.id,
+      clipSlug: CLIP,
+      status: 'failed' as const,
+      error,
+    });
+    await db
+      .insert(pipelineRuns)
+      .values([
+        failed('o worker não pôde ser acionado'),
+        failed('o worker não pôde ser acionado'),
+        failed('pausada pela trava de custo'),
+        failed('tempo esgotado'),
+        failed('tempo esgotado'),
+      ]);
+    // Na cota global, todos contam: ela protege o custo, não a conta.
+    expect((await getStatus(a.cookie)).body).toMatchObject({
+      accountRemaining: 1,
+      dailyRemaining: 15,
+    });
+    expect((await createRun(a.cookie)).status).toBe(202);
+    expect((await getStatus(a.cookie)).body).toMatchObject({ accountRemaining: 0 });
+  });
+
+  it('502 worker_unavailable devolve a conversão da conta', async () => {
+    const { cookie } = await createUser('a@x.co');
+    vi.spyOn(worker, 'convert').mockRejectedValue(new Error('lambda fora'));
+    expect((await createRun(cookie)).status).toBe(502);
+    expect((await getStatus(cookie)).body).toMatchObject({ accountRemaining: 3 });
+  });
+
   it('limite da conta vem antes da cota global', async () => {
     const a = await createUser('a@x.co');
     await db.insert(pipelineRuns).values(

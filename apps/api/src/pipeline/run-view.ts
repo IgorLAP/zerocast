@@ -9,8 +9,11 @@ void renditionNamesMatch;
 
 const ACTIVE_STATUSES: ReadonlySet<PipelineRunView['status']> = new Set(['queued', 'processing']);
 
-/** Tempo em que um run `ready` mantém o master disponível. */
-const READY_TTL_MS = 24 * 3_600_000;
+/**
+ * Tempo em que um run `ready` mantém o master disponível: 1 h antes de o ciclo de vida do R2
+ * (1 dia) poder apagar os segmentos, para a página nunca oferecer um vídeo já apagado.
+ */
+const READY_TTL_MS = 23 * 3_600_000;
 
 /** Da menor para a maior qualidade. */
 const RENDITION_ORDER: readonly RenditionName[] = [...LADDER]

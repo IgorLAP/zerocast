@@ -6,9 +6,9 @@ import {
   type Database,
 } from '@zerocast/db';
 import { eq } from 'drizzle-orm';
-import type pg from 'pg';
+import pg from 'pg';
 import { flakyDatabase, NAMES, newRun, testDatabase } from '../../test/fakes.js';
-import { resetDb } from '../../test/setup-db.js';
+import { resetDb, TEST_DATABASE_URL } from '../../test/setup-db.js';
 import { FakeWorkerControl } from '../../test/guard-fakes.js';
 import { applyDecision, type ApplyDeps } from './apply.js';
 import type { Decision } from './decide.js';
@@ -136,7 +136,7 @@ describe('applyDecision', () => {
 
     it('trava gravada mas failActiveRuns caiu: a execução seguinte falha o run ativo', async () => {
       const active = await newRun(db);
-      // 1º execute: gravação da trava; 2º: failActiveRuns.
+      // 1º execute: gravação da trava; 2º: failActiveRuns (a releitura da trava roda no tx).
       const flaky = flakyDatabase(db, 'execute', 2);
       flaky.arm();
       await expect(applyDecision({ ...deps, db: flaky.db }, ok, lock)).rejects.toThrow(
@@ -171,6 +171,43 @@ describe('applyDecision', () => {
         locked: true,
       });
       expect(worker.blocked).toBe(1);
+    });
+
+    it('zera a concorrência com a linha da trava presa: a liberação do admin espera', async () => {
+      const probe = new pg.Client({ connectionString: TEST_DATABASE_URL });
+      await probe.connect();
+      try {
+        worker.onBlock = async () => {
+          await expect(
+            probe.query('SELECT 1 FROM cost_lock WHERE id = 1 FOR UPDATE NOWAIT'),
+          ).rejects.toMatchObject({ code: '55P03' });
+        };
+        await applyDecision(deps, ok, lock);
+        expect(worker.blocked).toBe(1);
+        // Depois da execução, a linha fica livre.
+        await expect(
+          probe.query('SELECT 1 FROM cost_lock WHERE id = 1 FOR UPDATE NOWAIT'),
+        ).resolves.toBeDefined();
+      } finally {
+        await probe.end();
+      }
+    });
+
+    it('liberado pelo admin entre gravar a trava e zerar o worker: não zera', async () => {
+      const releasedMidway = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop !== 'transaction') return value;
+          return async (...args: unknown[]) => {
+            await target.update(schema.costLock).set({ locked: false });
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      const result = await applyDecision({ ...deps, db: releasedMidway }, ok, lock);
+      expect(result).toMatchObject({ newlyLocked: true });
+      expect(worker.blocked).toBe(0);
+      expect((await getLock()).locked).toBe(false);
     });
 
     it('destravado pelo admin entre a leitura e a escrita: não trava de novo sem motivo novo', async () => {
