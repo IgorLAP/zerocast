@@ -192,6 +192,94 @@ zc-toaster {
   margin: 0;
 }
 
+/* Confirmação: `<zc-confirm>` (Web Component, Light DOM, `<dialog>` modal nativo) */
+.zc-confirm {
+  max-inline-size: min(28rem, calc(100vw - 2 * var(--zc-space-4)));
+  padding: var(--zc-space-5);
+  border: 1px solid var(--zc-color-text-muted);
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-surface);
+  color: var(--zc-color-text);
+}
+
+.zc-confirm::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.zc-confirm__heading {
+  margin: 0 0 var(--zc-space-3);
+  font-size: 1.125rem;
+}
+
+.zc-confirm__message {
+  margin: 0 0 var(--zc-space-4);
+}
+
+.zc-confirm__actions {
+  justify-content: flex-end;
+}
+
+/* Estados de carregamento */
+
+/* Bloco reservado enquanto o dado não chega; quem usa define largura e altura. */
+.zc-skeleton {
+  display: inline-block;
+  border-radius: var(--zc-radius);
+  background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--zc-color-text-muted) 18%, transparent) 50%,
+      transparent 100%
+    )
+    var(--zc-color-surface);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: zc-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes zc-skeleton-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* Círculo girando do tamanho da fonte, na cor do texto; acompanhado de texto acessível. */
+.zc-spinner {
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  flex: none;
+  border: 0.15em solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.125em;
+  animation: zc-spinner-spin 0.75s linear infinite;
+}
+
+@keyframes zc-spinner-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* `<p class="zc-loading" role="status">` com spinner e texto `zc-visually-hidden`. */
+.zc-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--zc-space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zc-skeleton,
+  .zc-spinner {
+    animation: none;
+  }
+}
+
 /* Antes da definição (o JavaScript carrega depois da hidratação), nada ocupa espaço nem pula. */
 zc-toaster:not(:defined) {
   display: none;
