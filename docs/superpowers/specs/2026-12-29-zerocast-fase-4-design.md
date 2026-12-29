@@ -81,6 +81,11 @@ Layout escolhido pelo Igor: **painel único com abas** (mockup B da conversa de 
   - **Clipes antigos aposentados, não apagados:** os três clipes atuais saem da lista de conversão, mas continuam resolvíveis pelo `clipSlug`, para o histórico do Next, o raio-x e a fila do admin não quebrarem com runs antigos. **[decisão do Claude]**
   - **Atribuição CC BY visível:** título, autor e licença (com link) aparecem no cartão do clipe na `/pipeline` e no raio-x do run. **[decisão do Claude]**
 
+### 4.4 Estados de carregamento (pedido do Igor em 2026-12-29, acrescentado à 4b)
+- **Header sem salto:** hoje o menu da conta mostra "Entrar" enquanto o `GET /me` não responde e depois troca para "e-mail · Minha conta · Sair". Com a dica de sessão (`hasSessionHint()`), o menu mostra um skeleton com a largura aproximada do menu logado até a resposta; sem a dica, mostra "Entrar" direto, sem piscar. Se o `/me` falhar, volta a "Entrar", como hoje.
+- **Spinner no lugar de "Carregando…":** na `/conta` e na `/pipeline` (e nas telas do admin que carregam dados). O texto continua para leitor de tela.
+- Os dois são primitivos CSS do Design System (§5.1), sem Web Component: não têm comportamento.
+
 ## 5. Arquitetura
 
 ```
@@ -95,7 +100,7 @@ Layout escolhido pelo Igor: **painel único com abas** (mockup B da conversa de 
 
 ### 5.1 Design System (`packages/design-system`)
 - **Tokens:** os atuais (`tokens.css`, CSS custom properties) continuam a base.
-- **Classes CSS dos primitivos (prefixo `zc-`):** botão, campo (rótulo, entrada, erro), tabela, aviso e layout básico. O `globals.css` do Next migra para elas. O HTML continua nativo (`<button>`, `<label>`, `<input>`), para manter a acessibilidade e os formulários como estão.
+- **Classes CSS dos primitivos (prefixo `zc-`):** botão, campo (rótulo, entrada, erro), tabela, aviso e layout básico. Na 4b, também `zc-skeleton` (bloco com brilho, `aria-hidden`) e `zc-spinner` (dentro de uma região `role="status"` com texto oculto "Carregando"); com `prefers-reduced-motion: reduce`, os dois param de animar (§4.4). O `globals.css` do Next migra para elas. O HTML continua nativo (`<button>`, `<label>`, `<input>`), para manter a acessibilidade e os formulários como estão.
 - **Web Components em Lit**, só para componentes com comportamento usados pelos dois apps:
   - `<zc-toaster>`: região `aria-live`, fila de avisos, fechamento por tempo e por botão.
   - Indicador de status de conversão (status de um run ou de uma qualidade, com o cronômetro do §4.3), usado no raio-x do Next e na fila do admin.
@@ -166,7 +171,7 @@ O nome `admin.` fica (decisão do Igor). Esconder o nome não protege, porque to
 ## 9. Testes
 - **Design System:** Web Components testados em navegador real (render, `aria-live` do toast, fila, fechamento, foco do diálogo).
 - **API:** e2e das rotas novas (papéis, 401/403, máscara de e-mail, troca de papel, seed sem sobrescrever) e do cookie (sem `Domain` no `zc_session`, apaga o antigo, logout).
-- **Next:** componentes da página da conta (ativar/sair do modo demonstração), toasts e cronômetro do raio-x; o e2e do Cypress continua passando.
+- **Next:** componentes da página da conta (ativar/sair do modo demonstração), toasts e cronômetro do raio-x, menu da conta com skeleton (com dica de sessão não mostra "Entrar" antes do `/me`) e spinner nos carregamentos; o e2e do Cypress continua passando.
 - **Admin:** componentes e guard de rota (papéis, redirecionamento, botões desabilitados para `demo_admin`); e2e do Cypress cobrindo: ativar o modo demonstração no Next, abrir o admin, ver os botões desabilitados e ver um run disparado no Next aparecer na fila.
 - Cobertura mínima de 80%, como no resto do monorepo.
 
