@@ -81,6 +81,43 @@ describe('AccountMenu', () => {
     expect(await screen.findByRole('link', { name: 'Entrar' })).toBeTruthy();
   });
 
+  describe('falha do /me com a dica no cookie', () => {
+    beforeEach(async () => {
+      const actual =
+        await vi.importActual<typeof import('../lib/session-hint')>('../lib/session-hint');
+      mock.clearSessionHint.mockImplementation(actual.clearSessionHint);
+      mock.hasSessionHint.mockReturnValue(true);
+      document.cookie = 'zc_logged=1; Path=/';
+      document.documentElement.setAttribute('data-session', '1');
+    });
+    afterEach(() => {
+      document.cookie = 'zc_logged=; Max-Age=0; Path=/';
+      document.documentElement.removeAttribute('data-session');
+    });
+
+    it('401 apaga a dica e o data-session', async () => {
+      mock.apiFetch.mockRejectedValue({ status: 401, code: 'unauthenticated' });
+      render(<AccountMenu />);
+      expect(await screen.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+      expect(mock.clearSessionHint).toHaveBeenCalled();
+      expect(document.cookie).not.toContain('zc_logged=1');
+      expect(document.documentElement.hasAttribute('data-session')).toBe(false);
+    });
+
+    it.each([
+      ['500', { status: 500, code: 'internal' }],
+      ['rede', { status: 0, code: 'internal' }],
+    ])('%s mantém a dica e o data-session e mostra Entrar', async (_, error) => {
+      mock.apiFetch.mockRejectedValue(error);
+      const { container } = render(<AccountMenu />);
+      await waitFor(() => expect(container.querySelector('.zc-skeleton')).toBeNull());
+      expect(screen.getByRole('link', { name: 'Entrar' })).toBeTruthy();
+      expect(mock.clearSessionHint).not.toHaveBeenCalled();
+      expect(document.cookie).toContain('zc_logged=1');
+      expect(document.documentElement.getAttribute('data-session')).toBe('1');
+    });
+  });
+
   it('Sair chama logout, limpa a dica e vai para a home', async () => {
     mock.hasSessionHint.mockReturnValue(true);
     mock.apiFetch.mockResolvedValueOnce(me).mockResolvedValueOnce(undefined);

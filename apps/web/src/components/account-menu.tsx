@@ -17,7 +17,11 @@ export function AccountMenu() {
       setMe(null);
       return;
     }
-    apiFetch<Me>('/me').then(setMe, () => setMe(null));
+    apiFetch<Me>('/me').then(setMe, (error: unknown) => {
+      // Sessão inválida: apaga a dica velha (e o `data-session`). Rede ou 5xx não deslogam ninguém.
+      if ((error as { status?: unknown } | null)?.status === 401) clearSessionHint();
+      setMe(null);
+    });
   }, []);
 
   useEffect(() => {
@@ -38,7 +42,7 @@ export function AccountMenu() {
   }
 
   if (me === undefined) {
-    // Os dois vêm do servidor; o CSS (via `data-session` no <html>) mostra só o certo, sem salto.
+    // Os dois vêm no primeiro render; o CSS (via `data-session` no <html>) mostra só o certo, sem salto.
     return (
       <>
         <span className="zc-skeleton account-skeleton" aria-hidden="true" />
