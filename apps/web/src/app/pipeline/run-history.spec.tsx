@@ -1,6 +1,7 @@
 import type { PipelineRunView } from '@zerocast/contracts';
-import { describe, expect, it } from 'vitest';
-import { mergeRuns, runTime } from './run-history';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mergeRuns, RunHistory, runTime } from './run-history';
 
 describe('runTime', () => {
   const now = new Date(2026, 11, 19, 15, 30);
@@ -50,5 +51,25 @@ describe('mergeRuns', () => {
     const active = run('b', '2026-12-19T11:00:00Z', 'processing');
     const done = run('a', '2026-12-18T10:00:00Z');
     expect(mergeRuns([], [active, done])).toEqual([active]);
+  });
+});
+
+describe('RunHistory', () => {
+  afterEach(cleanup);
+
+  it('run de clipe aposentado mostra o título do clipe, não o slug', () => {
+    const run = {
+      id: 'r1',
+      clipSlug: 'sintel-clip',
+      status: 'ready',
+      createdAt: '2026-12-19T10:00:00.000Z',
+      renditions: [],
+      expired: true,
+      assembling: false,
+    } as unknown as PipelineRunView;
+    render(<RunHistory runs={[run]} selectedId="r1" onSelect={vi.fn()} />);
+    const item = screen.getByRole('button');
+    expect(item.textContent).toMatch(/^Sintel \(clipe\) · /);
+    expect(item.textContent).not.toMatch(/sintel-clip/);
   });
 });

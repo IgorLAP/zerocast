@@ -276,6 +276,27 @@ describe('RunXray', () => {
     ]);
   });
 
+  it('mostra o crédito do clipe com link para a licença', () => {
+    render(<RunXray run={run()} />);
+    const license = screen.getByRole('link', { name: 'CC BY 4.0' });
+    expect(license.getAttribute('href')).toBe('https://creativecommons.org/licenses/by/4.0/');
+    expect(screen.getByRole('link', { name: 'Spring' }).getAttribute('href')).toBe(
+      'https://studio.blender.org/films/spring/',
+    );
+    expect(screen.getByText(/, de Blender Studio — licença/)).toBeTruthy();
+  });
+
+  it('run de clipe aposentado mostra o título e o crédito do clipe, não o slug', () => {
+    render(<RunXray run={run({ clipSlug: 'sintel-clip' })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Sintel (clipe)' })).toBeTruthy();
+    expect(screen.queryByText('sintel-clip')).toBeNull();
+    expect(screen.getByTestId('player').getAttribute('data-title')).toBe('Sintel (clipe)');
+    expect(screen.getByRole('link', { name: 'Sintel' }).getAttribute('href')).toBe(
+      'https://durian.blender.org/',
+    );
+    expect(screen.getByText(/, de Blender Foundation — licença/)).toBeTruthy();
+  });
+
   it('tamanho abaixo de 1 MB aparece em KB', () => {
     render(<RunXray run={run({ renditions: [rendition('360p', { outputBytes: 512_000 })] })} />);
     expect(within(rowOf('360p')).getByText('512 KB')).toBeTruthy();

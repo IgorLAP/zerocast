@@ -1,7 +1,8 @@
 'use client';
 
-import { getDemoClip } from '@zerocast/catalog';
+import { findDemoClip } from '@zerocast/catalog';
 import type { PipelineRenditionView, PipelineRunView } from '@zerocast/contracts';
+import { ClipCredit } from '../../components/clip-credit';
 import { VideoPlayer } from '../../components/player/video-player';
 import { mediaUrl } from '../../lib/media-url';
 
@@ -83,7 +84,8 @@ function timeline(run: PipelineRunView): { label: string; ms: number | null }[] 
  * O estado geral é anunciado pela região viva persistente de `PipelineDemo`.
  */
 export function RunXray({ run }: { run: PipelineRunView }) {
-  const clip = getDemoClip(run.clipSlug);
+  // Inclui clipes aposentados: runs antigos continuam exibíveis.
+  const clip = findDemoClip(run.clipSlug);
   const title = clip?.title ?? run.clipSlug;
   const totalMs =
     run.status === 'ready' && run.readyAt
@@ -94,6 +96,7 @@ export function RunXray({ run }: { run: PipelineRunView }) {
   return (
     <section className="xray" aria-labelledby="xray-title">
       <h2 id="xray-title">{title}</h2>
+      {clip && <ClipCredit clip={clip} />}
       {run.status === 'failed' && (
         <p role="alert" className="form-error">
           {run.error ?? 'A conversão falhou.'}

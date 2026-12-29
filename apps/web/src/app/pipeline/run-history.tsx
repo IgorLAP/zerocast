@@ -1,6 +1,6 @@
 'use client';
 
-import { getDemoClip } from '@zerocast/catalog';
+import { findDemoClip } from '@zerocast/catalog';
 import type { PipelineRunView } from '@zerocast/contracts';
 import { isActiveRun } from './use-pipeline-run';
 import { runLabel } from './run-xray';
@@ -55,7 +55,7 @@ export function RunHistory({ runs, selectedId, onSelect }: RunHistoryProps) {
               aria-current={run.id === selectedId ? 'true' : undefined}
               onClick={() => onSelect(run.id)}
             >
-              <span>{getDemoClip(run.clipSlug)?.title ?? run.clipSlug}</span>
+              <span>{findDemoClip(run.clipSlug)?.title ?? run.clipSlug}</span>
               {' · '}
               <time dateTime={run.createdAt}>{runTime(new Date(run.createdAt), new Date())}</time>
               {' · '}

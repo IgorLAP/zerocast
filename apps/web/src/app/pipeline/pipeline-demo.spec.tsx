@@ -16,6 +16,8 @@ const LOCK_NOTICE =
   'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
 const QUOTA_NOTICE = 'As conversões de hoje acabaram; volte amanhã.';
 const ACCOUNT_NOTICE = 'Você já usou as 3 conversões de hoje; volte amanhã.';
+const INTRO =
+  'Esta página é uma demonstração do funcionamento interno do zerocast: a fila, a conversão das 4 qualidades em paralelo e a montagem do master HLS. Os clipes são trechos curtos de filmes abertos, de propósito: assim a conversão é segura e cabe nas cotas gratuitas.';
 const STATUS = { locked: false, dailyRemaining: 5, accountRemaining: 3, convertedToday: [] };
 
 const me = { id: 'u1', email: 'ana@example.com', role: 'user', emailConfirmed: true };
@@ -148,6 +150,84 @@ describe('PipelineDemo', () => {
     for (const title of ['Sprite Fright (clipe)', 'Spring (clipe)', 'Cosmos Laundromat (clipe)']) {
       expect(screen.getByRole('button', { name: `Converter ${title}` })).toBeTruthy();
     }
+  });
+
+  it('a introdução explica a demonstração', async () => {
+    serve({});
+    render(<PipelineDemo />);
+    expect(await screen.findByText(INTRO)).toBeTruthy();
+  });
+
+  it('cada clipe mostra o crédito com link para a obra e para a licença', async () => {
+    serve({});
+    render(<PipelineDemo />);
+    await convertButton(0);
+    const items = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    for (const item of items) {
+      const license = within(item).getByRole('link', { name: 'CC BY 4.0' });
+      expect(license.getAttribute('href')).toBe('https://creativecommons.org/licenses/by/4.0/');
+      expect(item.textContent).toMatch(/, de Blender Studio — licença CC BY 4\.0/);
+    }
+    const work = screen.getByRole('link', { name: 'Spring' });
+    expect(work.getAttribute('href')).toBe('https://studio.blender.org/films/spring/');
+  });
+
+  describe('ao voltar para a aba', () => {
+    let visibility: DocumentVisibilityState = 'visible';
+    beforeEach(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibility,
+      });
+    });
+    afterEach(() => {
+      // Volta à propriedade do protótipo.
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    });
+    const statusCalls = () =>
+      mock.apiFetch.mock.calls.filter(([path]) => path === '/pipeline/status').length;
+
+    it('aba visível de novo busca o status e atualiza os convertidos de hoje', async () => {
+      const routes: Routes = {};
+      serve(routes);
+      render(<PipelineDemo />);
+      await convertButton(0);
+      expect(statusCalls()).toBe(1);
+
+      routes.status = { ...STATUS, convertedToday: ['spring-clip'] };
+      visibility = 'visible';
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(statusCalls()).toBe(2);
+      expect(
+        await screen.findByRole('button', { name: 'Spring (clipe): convertido hoje' }),
+      ).toBeTruthy();
+    });
+
+    it('aba escondida não busca o status', async () => {
+      serve({});
+      render(<PipelineDemo />);
+      await convertButton(0);
+      visibility = 'hidden';
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(statusCalls()).toBe(1);
+    });
+
+    it('visitante não busca o status ao voltar para a aba', async () => {
+      mock.hasSessionHint.mockReturnValue(false);
+      serve({});
+      render(<PipelineDemo />);
+      await screen.findByRole('link', { name: 'Entre na sua conta' });
+      visibility = 'visible';
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(statusCalls()).toBe(0);
+    });
   });
 
   it('cada clipe mostra o próprio pôster', async () => {

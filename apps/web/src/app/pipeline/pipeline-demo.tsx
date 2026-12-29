@@ -4,6 +4,7 @@ import { demoClips } from '@zerocast/catalog';
 import type { Me, PipelineRunView, PipelineStatusView } from '@zerocast/contracts';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { ClipCredit } from '../../components/clip-credit';
 import { apiFetch } from '../../lib/api/client';
 import { createPipelineRun, fetchPipelineRuns, fetchPipelineStatus } from '../../lib/api/pipeline';
 import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
@@ -91,6 +92,18 @@ export function PipelineDemo() {
     );
   }, []);
 
+  const member = load.kind === 'member';
+  // A cota diária e os convertidos de hoje viram com o dia: ao voltar para a aba, consulta de novo.
+  useEffect(() => {
+    if (!member) return;
+    function onVisibilityChange() {
+      if (document.visibilityState !== 'visible') return;
+      fetchPipelineStatus().then(setStatus, () => undefined);
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [member]);
+
   useEffect(() => {
     if (!run) return;
     setRuns((list) => upsertRun(list, run));
@@ -161,11 +174,18 @@ export function PipelineDemo() {
   }
 
   const intro = (
-    <p>
-      Escolha um clipe e veja o pipeline trabalhar: o vídeo é convertido em 4 qualidades (de 360p a
-      1080p) ao mesmo tempo, em funções serverless, e o raio-x mostra cada etapa ao vivo. No fim, o
-      resultado toca aqui mesmo, em streaming adaptativo.
-    </p>
+    <>
+      <p>
+        Esta página é uma demonstração do funcionamento interno do zerocast: a fila, a conversão das
+        4 qualidades em paralelo e a montagem do master HLS. Os clipes são trechos curtos de filmes
+        abertos, de propósito: assim a conversão é segura e cabe nas cotas gratuitas.
+      </p>
+      <p>
+        Escolha um clipe e veja o pipeline trabalhar: cada qualidade (de 360p a 1080p) é convertida
+        numa função serverless e o raio-x mostra cada etapa ao vivo. No fim, o resultado toca aqui
+        mesmo, em streaming adaptativo.
+      </p>
+    </>
   );
 
   if (load.kind === 'loading') {
@@ -255,6 +275,7 @@ export function PipelineDemo() {
               />
               <span>{clip.title}</span>
               <span className="muted">{clip.durationSeconds} s</span>
+              <ClipCredit clip={clip} />
               {status.convertedToday.includes(clip.slug) ? (
                 <button type="button" aria-label={`${clip.title}: convertido hoje`} disabled>
                   Convertido hoje
