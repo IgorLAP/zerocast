@@ -1,0 +1,28 @@
+@if (session.isDemo()) {
+  <p class="admin-demo-banner" role="note">
+    Modo demonstração: você vê tudo, mas não pode alterar nada.
+  </p>
+}
+<header class="admin-header">
+  <span class="admin-brand">zerocast admin</span>
+  <span class="admin-email">{{ session.me()?.email }}</span>
+  <a [href]="webUrl">Voltar ao site</a>
+</header>
+<nav class="admin-tabs" aria-label="Seções">
+  <ul>
+    @for (tab of tabs; track tab.path) {
+      <li>
+        <a
+          [routerLink]="tab.path"
+          routerLinkActive="admin-tab--active"
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: tab.exact }"
+          >{{ tab.label }}</a
+        >
+      </li>
+    }
+  </ul>
+</nav>
+<main class="admin-main">
+  <router-outlet />
+</main>

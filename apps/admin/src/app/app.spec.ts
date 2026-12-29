@@ -1,0 +1,48 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { App } from './app';
+
+@Component({ template: '<h1>Painel</h1>' })
+class Page {}
+
+describe('App', () => {
+  let release: (allowed: boolean) => void;
+
+  beforeEach(() => {
+    // O guard espera o `GET /me`; aqui, até o teste liberar.
+    const decision = new Promise<boolean>((resolve) => (release = resolve));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: '', component: Page, canActivate: [() => decision] }])],
+    });
+  });
+
+  it('mostra o carregamento até a primeira navegação terminar e tem o <zc-toaster> na raiz', async () => {
+    const fixture = TestBed.createComponent(App);
+    const element = fixture.nativeElement as HTMLElement;
+    const navigation = TestBed.inject(Router).navigateByUrl('/');
+    fixture.detectChanges();
+
+    const loading = element.querySelector('.zc-loading[role="status"]');
+    expect(loading?.querySelector('.zc-spinner')).toBeTruthy();
+    expect(loading?.textContent).toContain('Carregando');
+    expect(element.querySelector('zc-toaster')).toBeTruthy();
+
+    release(true);
+    await navigation;
+    await fixture.whenStable();
+
+    expect(element.querySelector('.zc-loading')).toBeNull();
+    expect(element.querySelector('h1')?.textContent).toBe('Painel');
+  });
+
+  it('navegação negada (ex.: saindo para o login) também tira o carregamento', async () => {
+    const fixture = TestBed.createComponent(App);
+    const navigation = TestBed.inject(Router).navigateByUrl('/');
+    release(false);
+    await navigation;
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.zc-loading')).toBeNull();
+  });
+});

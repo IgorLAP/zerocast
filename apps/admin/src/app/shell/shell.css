@@ -1,0 +1,58 @@
+:host {
+  display: block;
+}
+
+.admin-demo-banner {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--zc-space-2) var(--zc-space-4);
+  background: var(--zc-color-surface);
+  border-block-end: 1px solid var(--zc-color-surface);
+  text-align: center;
+}
+
+.admin-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--zc-space-4);
+  padding: var(--zc-space-4);
+}
+
+.admin-brand {
+  font-weight: 700;
+}
+
+.admin-email {
+  margin-inline-start: auto;
+  color: var(--zc-color-text-muted);
+}
+
+.admin-tabs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--zc-space-4);
+  margin: 0;
+  padding: 0 var(--zc-space-4);
+  list-style: none;
+  border-block-end: 1px solid var(--zc-color-surface);
+}
+
+.admin-tabs a {
+  display: inline-block;
+  padding-block: var(--zc-space-2);
+  color: inherit;
+  text-decoration: none;
+  border-block-end: 2px solid transparent;
+}
+
+.admin-tabs a.admin-tab--active {
+  border-block-end-color: currentColor;
+  font-weight: 700;
+}
+
+.admin-main {
+  padding: var(--zc-space-4);
+}

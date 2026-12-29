@@ -3,3 +3,5 @@ coverage
 .nx
 .superpowers
 pnpm-lock.yaml
+
+.angular
