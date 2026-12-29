@@ -6,13 +6,13 @@ const ADMIN = 'http://localhost:4300';
 const AXE_SOURCE = '../../node_modules/axe-core/axe.min.js';
 
 describe('Painel admin', () => {
-  it('sem sessão, manda para o login do site com volta ao admin', () => {
+  it('sem sessão, manda para o login do site com volta à tela pedida do admin', () => {
     cy.origin(ADMIN, () => {
       cy.visit('/fila');
     });
     cy.location('href').should(
       'eq',
-      `http://localhost:3100/entrar?next=${encodeURIComponent(ADMIN)}`,
+      `http://localhost:3100/entrar?next=${encodeURIComponent(`${ADMIN}/fila`)}`,
     );
   });
 
