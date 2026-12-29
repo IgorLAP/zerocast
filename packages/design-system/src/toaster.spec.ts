@@ -92,9 +92,9 @@ describe('<zc-toaster>', () => {
     expect(messages(el.querySelector('[role="alert"]'))).toEqual([]);
   });
 
-  it('some depois de 6 s por padrão', async () => {
+  it('info some depois de 6 s por padrão', async () => {
     const el = await mount();
-    el.show('x');
+    el.show('x', { tone: 'info' });
     await el.updateComplete;
     vi.advanceTimersByTime(5999);
     await el.updateComplete;
@@ -102,6 +102,70 @@ describe('<zc-toaster>', () => {
     vi.advanceTimersByTime(1);
     await el.updateComplete;
     expect(messages(el)).toEqual([]);
+  });
+
+  it('erro some depois de 10 s por padrão', async () => {
+    const el = await mount();
+    el.show('x');
+    await el.updateComplete;
+    vi.advanceTimersByTime(9999);
+    await el.updateComplete;
+    expect(messages(el)).toEqual(['x']);
+    vi.advanceTimersByTime(1);
+    await el.updateComplete;
+    expect(messages(el)).toEqual([]);
+  });
+
+  it('ponteiro sobre o toast pausa; ao sair, retoma com o tempo restante', async () => {
+    const el = await mount();
+    el.show('x', { durationMs: 1000 });
+    await el.updateComplete;
+    vi.advanceTimersByTime(400);
+    const toast = el.querySelector('.zc-toast');
+    toast?.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(5000);
+    await el.updateComplete;
+    expect(messages(el)).toEqual(['x']);
+    toast?.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(599);
+    await el.updateComplete;
+    expect(messages(el)).toEqual(['x']);
+    vi.advanceTimersByTime(1);
+    await el.updateComplete;
+    expect(messages(el)).toEqual([]);
+  });
+
+  it('foco dentro do toast pausa; ao sair, retoma com o tempo restante', async () => {
+    const el = await mount();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    el.show('x', { durationMs: 1000 });
+    await el.updateComplete;
+    vi.advanceTimersByTime(300);
+    el.querySelector<HTMLButtonElement>('.zc-toast button')?.focus();
+    vi.advanceTimersByTime(5000);
+    await el.updateComplete;
+    expect(messages(el)).toEqual(['x']);
+    outside.focus();
+    vi.advanceTimersByTime(699);
+    await el.updateComplete;
+    expect(messages(el)).toEqual(['x']);
+    vi.advanceTimersByTime(1);
+    await el.updateComplete;
+    expect(messages(el)).toEqual([]);
+  });
+
+  it('ponteiro sai com o foco ainda dentro: continua pausado', async () => {
+    const el = await mount();
+    el.show('x', { durationMs: 1000 });
+    await el.updateComplete;
+    const toast = el.querySelector('.zc-toast');
+    toast?.dispatchEvent(new MouseEvent('mouseenter'));
+    el.querySelector<HTMLButtonElement>('.zc-toast button')?.focus();
+    toast?.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(5000);
+    await el.updateComplete;
+    expect(messages(el)).toEqual(['x']);
   });
 
   it('respeita durationMs', async () => {

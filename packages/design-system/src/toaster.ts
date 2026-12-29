@@ -4,7 +4,10 @@ import { repeat } from 'lit/directives/repeat.js';
 export interface ToastOptions {
   /** `error` (padrão) é anunciado na hora; `info`, quando o leitor de tela estiver livre. */
   tone?: 'error' | 'info';
-  /** Quanto tempo o toast fica visível; padrão 6000 ms. */
+  /**
+   * Quanto tempo o toast fica visível; padrão 10000 ms para `error` e 6000 ms para `info`. O tempo
+   * para enquanto o ponteiro ou o foco estiver sobre o toast.
+   */
   durationMs?: number;
 }
 
@@ -12,10 +15,17 @@ interface Toast {
   id: number;
   message: string;
   tone: 'error' | 'info';
-  timer: ReturnType<typeof setTimeout>;
+  /** Temporizador em curso; `undefined` enquanto pausado. */
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** Tempo que falta para sumir, atualizado a cada pausa. */
+  remainingMs: number;
+  /** `Date.now()` de quando o temporizador atual começou. */
+  startedAt: number;
+  hovered: boolean;
+  focused: boolean;
 }
 
-const DEFAULT_DURATION_MS = 6000;
+const DEFAULT_DURATION_MS: Record<Toast['tone'], number> = { error: 10000, info: 6000 };
 const MAX_VISIBLE = 3;
 /**
  * Espera entre as regiões vivas entrarem no DOM e a primeira mensagem: o leitor de tela precisa
@@ -30,7 +40,8 @@ export const LIVE_REGION_DELAY_MS = 100;
  * renderizadas vazias desde o primeiro render: leitores de tela ignoram regiões criadas junto
  * com o conteúdo. `aria-atomic="false"` faz o leitor anunciar só o toast novo, não a região
  * inteira (os papéis `status` e `alert` são atômicos por padrão). Cada toast some depois de
- * `durationMs`, tem um botão "Fechar" e, com mais de três na tela, o mais antigo sai. Light DOM,
+ * `durationMs` (o tempo para enquanto o ponteiro ou o foco estiver sobre ele), tem um botão
+ * "Fechar" e, com mais de três na tela, o mais antigo sai. Light DOM,
  * para herdar as classes `zc-*` da página.
  *
  * Um `show()` antes de as regiões estarem no DOM (ex.: logo depois do `define`, antes do primeiro
@@ -81,13 +92,59 @@ export class ZcToaster extends LitElement {
       return;
     }
     const id = this.#nextId++;
-    const timer = setTimeout(() => this.#dismiss(id), options.durationMs ?? DEFAULT_DURATION_MS);
-    this.#toasts = [...this.#toasts, { id, message, tone: options.tone ?? 'error', timer }];
+    const tone = options.tone ?? 'error';
+    const toast: Toast = {
+      id,
+      message,
+      tone,
+      timer: undefined,
+      remainingMs: options.durationMs ?? DEFAULT_DURATION_MS[tone],
+      startedAt: 0,
+      hovered: false,
+      focused: false,
+    };
+    this.#start(toast);
+    this.#toasts = [...this.#toasts, toast];
     while (this.#toasts.length > MAX_VISIBLE) {
       const [oldest] = this.#toasts;
       if (oldest) this.#dismiss(oldest.id);
     }
     this.requestUpdate();
+  }
+
+  #start(toast: Toast): void {
+    toast.startedAt = Date.now();
+    toast.timer = setTimeout(() => this.#dismiss(toast.id), toast.remainingMs);
+  }
+
+  /** Pausa ou retoma conforme o ponteiro e o foco; retoma com o tempo que faltava. */
+  #sync(toast: Toast): void {
+    const paused = toast.hovered || toast.focused;
+    if (paused && toast.timer !== undefined) {
+      clearTimeout(toast.timer);
+      toast.timer = undefined;
+      toast.remainingMs = Math.max(0, toast.remainingMs - (Date.now() - toast.startedAt));
+    } else if (!paused && toast.timer === undefined && this.#toasts.includes(toast)) {
+      this.#start(toast);
+    }
+  }
+
+  #hover(toast: Toast, hovered: boolean): void {
+    toast.hovered = hovered;
+    this.#sync(toast);
+  }
+
+  #focusOut(toast: Toast, event: FocusEvent): void {
+    const current = event.currentTarget as HTMLElement;
+    // Foco andando entre elementos do mesmo toast não retoma.
+    if (event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
+    toast.focused = false;
+    this.#sync(toast);
+  }
+
+  #focusIn(toast: Toast): void {
+    toast.focused = true;
+    this.#sync(toast);
   }
 
   #dismiss(id: number): void {
@@ -103,7 +160,13 @@ export class ZcToaster extends LitElement {
       this.#toasts.filter((t) => t.tone === tone),
       (t) => t.id,
       (t) =>
-        html`<div class="zc-toast zc-toast--${t.tone}">
+        html`<div
+          class="zc-toast zc-toast--${t.tone}"
+          @mouseenter=${() => this.#hover(t, true)}
+          @mouseleave=${() => this.#hover(t, false)}
+          @focusin=${() => this.#focusIn(t)}
+          @focusout=${(event: FocusEvent) => this.#focusOut(t, event)}
+        >
           <p class="zc-toast__message">${t.message}</p>
           <button type="button" class="zc-link-button" @click=${() => this.#dismiss(t.id)}>
             Fechar
