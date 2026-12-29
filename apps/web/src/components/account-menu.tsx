@@ -9,7 +9,8 @@ import { SESSION_CHANGED_EVENT, clearSessionHint, hasSessionHint } from '../lib/
 
 export function AccountMenu() {
   const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
+  // `undefined`: o `/me` ainda não resolveu; `null`: visitante.
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
 
   const refresh = useCallback(() => {
     if (!hasSessionHint()) {
@@ -36,7 +37,18 @@ export function AccountMenu() {
     router.push('/');
   }
 
-  if (!me) {
+  if (me === undefined) {
+    // Os dois vêm do servidor; o CSS (via `data-session` no <html>) mostra só o certo, sem salto.
+    return (
+      <>
+        <span className="zc-skeleton account-skeleton" aria-hidden="true" />
+        <Link className="account-anon" href="/entrar">
+          Entrar
+        </Link>
+      </>
+    );
+  }
+  if (me === null) {
     return <Link href="/entrar">Entrar</Link>;
   }
   return (

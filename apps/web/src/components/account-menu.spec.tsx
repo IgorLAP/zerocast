@@ -29,10 +29,11 @@ describe('AccountMenu', () => {
   });
   afterEach(cleanup);
 
-  it('sem dica não chama /me e mostra Entrar', () => {
+  it('sem dica não chama /me e mostra só Entrar', () => {
     mock.hasSessionHint.mockReturnValue(false);
-    render(<AccountMenu />);
+    const { container } = render(<AccountMenu />);
     expect(screen.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe('/entrar');
+    expect(container.querySelector('.zc-skeleton')).toBeNull();
     expect(mock.apiFetch).not.toHaveBeenCalled();
   });
 
@@ -46,11 +47,31 @@ describe('AccountMenu', () => {
     expect(screen.getByRole('button', { name: 'Sair' })).toBeTruthy();
   });
 
+  it('com dica e /me pendente mostra o skeleton e ainda não o menu', () => {
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockReturnValue(new Promise(() => {}));
+    const { container } = render(<AccountMenu />);
+    const skeleton = container.querySelector('.zc-skeleton.account-skeleton');
+    expect(skeleton?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('nav[aria-label="Conta"]')).toBeNull();
+    expect(container.querySelector('a.account-anon')?.getAttribute('href')).toBe('/entrar');
+  });
+
+  it('quando o /me resolve, o e-mail aparece e o skeleton some', async () => {
+    mock.hasSessionHint.mockReturnValue(true);
+    mock.apiFetch.mockResolvedValue(me);
+    const { container } = render(<AccountMenu />);
+    expect(await screen.findByText('ana@example.com')).toBeTruthy();
+    expect(container.querySelector('.zc-skeleton')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
+  });
+
   it('com dica e 401 volta a Entrar', async () => {
     mock.hasSessionHint.mockReturnValue(true);
     mock.apiFetch.mockRejectedValue({ status: 401, code: 'unauthenticated' });
-    render(<AccountMenu />);
-    expect(await screen.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+    const { container } = render(<AccountMenu />);
+    await waitFor(() => expect(container.querySelector('.zc-skeleton')).toBeNull());
+    expect(screen.getByRole('link', { name: 'Entrar' })).toBeTruthy();
   });
 
   it('erro diferente de 401 também mostra Entrar', async () => {

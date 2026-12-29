@@ -59,6 +59,21 @@ main {
   gap: var(--zc-space-4);
 }
 
+/* Enquanto o `/me` não responde: largura aproximada de "e-mail · Minha conta · Sair". */
+.account-skeleton {
+  width: 16rem;
+  max-width: 50vw;
+  height: 1.25em;
+}
+
+html[data-session] .account-anon {
+  display: none;
+}
+
+html:not([data-session]) .account-skeleton {
+  display: none;
+}
+
 .account-details dt {
   color: var(--zc-color-text-muted);
 }

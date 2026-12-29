@@ -31,6 +31,14 @@ describe('AccountPage', () => {
   });
   afterEach(cleanup);
 
+  it('enquanto carrega mostra o spinner com o texto Carregando… para leitor de tela', () => {
+    mock.apiFetch.mockReturnValue(new Promise(() => {}));
+    render(<AccountPage />);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('Carregando…');
+    expect(status.querySelector('.zc-spinner')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('sem dica de sessão redireciona para entrar', async () => {
     mock.hasSessionHint.mockReturnValue(false);
     render(<AccountPage />);

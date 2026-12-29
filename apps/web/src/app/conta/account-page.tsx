@@ -69,8 +69,9 @@ export function AccountPage() {
   }
   if (!me) {
     return (
-      <p role="status" aria-busy="true">
-        Carregando…
+      <p className="zc-loading" role="status" aria-busy="true">
+        <span className="zc-spinner" aria-hidden="true" />
+        <span className="zc-visually-hidden">Carregando…</span>
       </p>
     );
   }
