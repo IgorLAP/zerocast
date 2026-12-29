@@ -4,11 +4,13 @@ import { demoClips } from '@zerocast/catalog';
 import type { Me, PipelineRunView, PipelineStatusView } from '@zerocast/contracts';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { ClipCredit } from '../../components/clip-credit';
 import { apiFetch } from '../../lib/api/client';
 import { createPipelineRun, fetchPipelineRuns, fetchPipelineStatus } from '../../lib/api/pipeline';
 import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
 import { mediaUrl } from '../../lib/media-url';
 import { hasSessionHint } from '../../lib/session-hint';
+import { toastError } from '../../lib/toast';
 import { mergeRuns, RunHistory } from './run-history';
 import { RunXray, runLabel } from './run-xray';
 import { isActiveRun, usePipelineRun } from './use-pipeline-run';
@@ -58,9 +60,7 @@ export function PipelineDemo() {
   /** Run acompanhado por polling: o ativo da conta (no máximo um), escolhido ou não. */
   const [runId, setRunId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [convertError, setConvertError] = useState<string | null>(null);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
-  const [resendError, setResendError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const tracked = usePipelineRun(runId);
   const { run } = tracked;
@@ -91,6 +91,18 @@ export function PipelineDemo() {
     );
   }, []);
 
+  const member = load.kind === 'member';
+  // A cota diária e os convertidos de hoje viram com o dia: ao voltar para a aba, consulta de novo.
+  useEffect(() => {
+    if (!member) return;
+    function onVisibilityChange() {
+      if (document.visibilityState !== 'visible') return;
+      fetchPipelineStatus().then(setStatus, () => undefined);
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [member]);
+
   useEffect(() => {
     if (!run) return;
     setRuns((list) => upsertRun(list, run));
@@ -118,7 +130,6 @@ export function PipelineDemo() {
 
   async function convert(clipSlug: string) {
     setBusy(true);
-    setConvertError(null);
     try {
       const created = await createPipelineRun(clipSlug);
       // Recém-criado, o run está ativo mesmo que a primeira consulta já o encontre pronto.
@@ -141,7 +152,7 @@ export function PipelineDemo() {
       else if (hasCode(e, 'daily_quota')) setStatus((s) => ({ ...s, dailyRemaining: 0 }));
       else if (hasCode(e, 'account_daily_quota')) setStatus((s) => ({ ...s, accountRemaining: 0 }));
       else if (hasCode(e, 'clip_already_converted')) setStatus((s) => withConverted(s, clipSlug));
-      else setConvertError(errorMessage(e));
+      else toastError(e);
     } finally {
       setBusy(false);
     }
@@ -149,23 +160,29 @@ export function PipelineDemo() {
 
   async function resend() {
     setResending(true);
-    setResendError(null);
     try {
       await apiFetch('/auth/resend-confirmation', { method: 'POST' });
       setResendMessage('Enviamos um novo link de confirmação.');
     } catch (e) {
-      setResendError(errorMessage(e));
+      toastError(e);
     } finally {
       setResending(false);
     }
   }
 
   const intro = (
-    <p>
-      Escolha um clipe e veja o pipeline trabalhar: o vídeo é convertido em 4 qualidades (de 360p a
-      1080p) ao mesmo tempo, em funções serverless, e o raio-x mostra cada etapa ao vivo. No fim, o
-      resultado toca aqui mesmo, em streaming adaptativo.
-    </p>
+    <>
+      <p>
+        Esta página é uma demonstração do funcionamento interno do zerocast: a fila, a conversão das
+        4 qualidades em paralelo e a montagem do master HLS. Os clipes são trechos curtos de filmes
+        abertos, de propósito: assim a conversão é segura e cabe nas cotas gratuitas.
+      </p>
+      <p>
+        Escolha um clipe e veja o pipeline trabalhar: cada qualidade (de 360p a 1080p) é convertida
+        numa função serverless e o raio-x mostra cada etapa ao vivo. No fim, o resultado toca aqui
+        mesmo, em streaming adaptativo.
+      </p>
+    </>
   );
 
   if (load.kind === 'loading') {
@@ -177,7 +194,7 @@ export function PipelineDemo() {
   }
   if (load.kind === 'error') {
     return (
-      <p role="alert" className="form-error">
+      <p role="alert" className="zc-form-error">
         {load.message}
       </p>
     );
@@ -199,16 +216,17 @@ export function PipelineDemo() {
         {intro}
         <p>Confirme seu e-mail para converter um clipe.</p>
         {!resendMessage && (
-          <button type="button" onClick={resend} disabled={resending} aria-busy={resending}>
+          <button
+            type="button"
+            className="zc-button"
+            onClick={resend}
+            disabled={resending}
+            aria-busy={resending}
+          >
             Reenviar e-mail de confirmação
           </button>
         )}
         {resendMessage && <p role="status">{resendMessage}</p>}
-        {resendError && (
-          <p role="alert" className="form-error">
-            {resendError}
-          </p>
-        )}
       </div>
     );
   }
@@ -232,9 +250,9 @@ export function PipelineDemo() {
   return (
     <div>
       {intro}
-      {notice && <p className="notice">{notice}</p>}
+      {notice && <p className="zc-notice">{notice}</p>}
       {canConvert && status.accountRemaining !== null && (
-        <p className="muted">
+        <p className="zc-muted">
           Você ainda tem {status.accountRemaining}{' '}
           {status.accountRemaining === 1 ? 'conversão' : 'conversões'} hoje.
         </p>
@@ -254,15 +272,22 @@ export function PipelineDemo() {
                 loading="lazy"
               />
               <span>{clip.title}</span>
-              <span className="muted">{clip.durationSeconds} s</span>
+              <span className="zc-muted">{clip.durationSeconds} s</span>
+              <ClipCredit clip={clip} />
               {status.convertedToday.includes(clip.slug) ? (
-                <button type="button" aria-label={`${clip.title}: convertido hoje`} disabled>
+                <button
+                  type="button"
+                  className="zc-button"
+                  aria-label={`${clip.title}: convertido hoje`}
+                  disabled
+                >
                   Convertido hoje
                 </button>
               ) : (
                 canConvert && (
                   <button
                     type="button"
+                    className="zc-button"
                     aria-label={`Converter ${clip.title}`}
                     disabled={busy}
                     onClick={() => convert(clip.slug)}
@@ -275,18 +300,13 @@ export function PipelineDemo() {
           ))}
         </ul>
       )}
-      {convertError && (
-        <p role="alert" className="form-error">
-          {convertError}
-        </p>
-      )}
       {tracked.error && (
-        <p role="alert" className="form-error">
+        <p role="alert" className="zc-form-error">
           {tracked.error}
         </p>
       )}
       {tracked.retryable && (
-        <button type="button" onClick={tracked.restart}>
+        <button type="button" className="zc-button" onClick={tracked.restart}>
           Tentar de novo
         </button>
       )}

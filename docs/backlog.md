@@ -2,14 +2,6 @@
 
 Ideias e pendências registradas fora de uma spec. Cada item diz de onde veio; quando entrar numa fase, ele sai daqui e vai para a spec dela.
 
-## Para a fase de UI (fase 4)
-
-- **Raio-x do pipeline parece travado entre as atualizações.** Os dados chegam ao vivo (polling de 1,5 s), mas entre uma resposta e outra nada se mexe na tela. Mostrar um cronômetro correndo em cada qualidade em conversão e no tempo total (calculado no cliente a partir de `startedAt`, corrigido a cada resposta), ou um indicador de atividade, sem inventar progresso que o worker não informa. Origem: verificação em produção da fase 3 (2026-12-19).
-- **Clipes de demonstração de vídeos fora do catálogo.** Hoje os três clipes são trechos dos filmes do catálogo, o que enfraquece a percepção de que a conversão acontece na hora. Clipes de outros vídeos livres (CC BY / domínio público, por exemplo outros filmes abertos da Blender) deixam claro que o resultado é novo. Exige escolher as fontes e a licença, gerar com `media:clip`, atualizar `demoClips` em `packages/catalog` e os pôsteres. Origem: verificação em produção da fase 3 (2026-12-19).
-- **Texto da página do pipeline.** Deixar explícito que a página é uma demonstração do funcionamento interno (fila, conversão paralela, montagem do master) e que os clipes são trechos curtos do próprio catálogo de propósito: seguros e baratos. Sem isso, a conversão de algo que já existe no catálogo soa gratuita e redundante. Origem: verificação em produção da fase 3 (2026-12-19).
-- **Página do pipeline aberta na virada do dia UTC** continua mostrando "Convertido hoje" ou o aviso da conta até recarregar (o servidor já permite). Buscar `/pipeline/status` de novo em `visibilitychange`. Origem: revisão do limite por conta (2026-12-19).
-- Toasts de erro no front (adiado desde a fase 2).
-
 ## Limite por conta (2026-12-19)
 
 - O "3" está escrito à mão na mensagem `account_daily_quota` da API, no aviso do web e na spec; interpolar `ACCOUNT_DAILY_RUN_QUOTA` se o valor mudar.
@@ -19,3 +11,17 @@ Ideias e pendências registradas fora de uma spec. Cada item diz de onde veio; q
 - A guard roda `failActiveRuns` com o `locked` lido antes: se o admin liberar e alguém criar um run nesses milissegundos, o run novo falha com "pausada pela trava de custo" (não gasta a conversão da conta). Fechar com `WHERE EXISTS (SELECT 1 FROM cost_lock WHERE locked)` no `failActiveRuns`. Origem: revisão das dívidas da fase 3 (2026-12-29).
 
 - A licença e a origem do FFmpeg estão no guia (`docs/infra/fase-3.md`, passo 4), não num README do worker (spec §5.3).
+
+## Adiados da revisão final da fase 4a
+
+Origem de todos: revisão final da fase 4a (2026-12-29).
+
+- O cronômetro do `<zc-status>` não corrige o relógio do cliente pelo do servidor: a spec (§4.3) pede "corrigido a cada resposta", e o plano reduziu a um clamp em 0 (tempo negativo vira 0).
+- O status da `/pipeline` não tem guarda de sequência: uma resposta antiga que chegue depois pode sobrescrever a nova (se corrige no fetch seguinte).
+- O CI baixa o Chromium do Playwright em toda execução; falta cache de `~/.cache/ms-playwright`.
+- Testes instáveis: "retoma o run atual" em `pipeline-demo.spec.tsx` falha cerca de 1 vez em 3, e o primeiro spec do e2e (`account.cy.ts`) às vezes falha porque a API ainda não subiu.
+- `<zc-status>` com `started-at` inválido mantém o intervalo de 100 ms rodando; o `tsconfig.spec` do design-system declara os tipos `vitest/globals` e `node`, mas os specs não usam globais.
+- Toaster: o leitor de tela lê o "Fechar" junto com a mensagem; a borda do toast de erro usa `--zc-color-focus` (falta um token de erro?).
+- Exceção larga no ESLint: `'@zerocast/design-system/*'` em `checkDynamicDependenciesExceptions`.
+- Reenvio da confirmação: o delete do token novo não tem `try/catch` (um 500 ali mascara o 502); o rate limit é consumido mesmo quando o envio falha (decisão consciente).
+- Higiene de teste da 4a: a remoção do listener de `visibilitychange` não tem teste; `visibility` não é reiniciado no `beforeEach`; há um cast em `run-history.spec`; `CC_BY_4` é compartilhado sem `Object.freeze`; o teste de slugs únicos é tautológico.

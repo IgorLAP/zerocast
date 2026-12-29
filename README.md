@@ -108,6 +108,8 @@ NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 NEXT_PUBLIC_API_BASE_URL=http:/
 
 `NEXT_PUBLIC_MEDIA_BASE_URL` é a URL base da mídia e `NEXT_PUBLIC_API_BASE_URL` a da API, ambas sem barra final (veja `apps/web/.env.example`; são as únicas variáveis do site). As variáveis da API estão comentadas em `apps/api/.env.example`. Para ter vídeo local, converta um filme e sirva `tools/media/out` com CORS, por exemplo `pnpm exec http-server tools/media/out -p 4400 --cors`.
 
+O `nx dev web` constrói o `packages/design-system` antes de subir e consome o `dist` dos Web Components: mudança nos elementos em Lit não tem HMR, rode `pnpm nx build design-system` e recarregue a página (o CSS do Design System vem do código-fonte e atualiza na hora).
+
 Verificações (as mesmas do CI):
 
 ```bash
@@ -145,6 +147,11 @@ Os projetos ficam em `apps/`, `packages/` e `tools/`; o escopo dos pacotes é `@
 - [0014 Invocação assíncrona em vez de SQS como gatilho](docs/adr/0014-invocacao-assincrona-em-vez-de-sqs-como-gatilho.md)
 - [0015 Worker grava direto no Postgres](docs/adr/0015-worker-grava-direto-no-postgres.md)
 - [0016 Trava mínima de custo](docs/adr/0016-trava-minima-de-custo.md)
+- [0017 Design System híbrido: classes CSS e Web Components em Lit](docs/adr/0017-design-system-hibrido.md)
+
+## Design System
+
+Tokens e primitivos em CSS, Web Components em Lit, consumidos por React e, na 4b, Angular. A decisão está no ADR 0017, na lista acima.
 
 ## Créditos
 

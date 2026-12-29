@@ -41,9 +41,9 @@ export function AccountMenu() {
   }
   return (
     <nav className="account-menu" aria-label="Conta">
-      <span className="muted">{me.email}</span>
+      <span className="zc-muted">{me.email}</span>
       <Link href="/conta">Minha conta</Link>
-      <button type="button" className="link-button" onClick={logout}>
+      <button type="button" className="zc-link-button" onClick={logout}>
         Sair
       </button>
     </nav>

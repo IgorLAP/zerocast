@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../lib/api/client';
 import { errorMessage, hasCode } from '../../lib/error-message';
 import { announceSessionChange, hasSessionHint } from '../../lib/session-hint';
+import { toastError } from '../../lib/toast';
 
 type State =
   | { kind: 'loading' }
@@ -20,7 +21,6 @@ export function ConfirmEmail() {
   const token = useSearchParams().get('token');
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [resendMessage, setResendMessage] = useState<string | null>(null);
-  const [resendError, setResendError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const started = useRef(false);
 
@@ -54,12 +54,11 @@ export function ConfirmEmail() {
 
   async function resend() {
     setResending(true);
-    setResendError(null);
     try {
       await apiFetch('/auth/resend-confirmation', { method: 'POST' });
       setResendMessage('Enviamos um novo link de confirmação.');
     } catch (e) {
-      setResendError(errorMessage(e));
+      toastError(e);
     } finally {
       setResending(false);
     }
@@ -76,30 +75,31 @@ export function ConfirmEmail() {
       return <p role="status">E-mail confirmado!</p>;
     case 'error':
       return (
-        <p role="alert" className="form-error">
+        <p role="alert" className="zc-form-error">
           {state.message}
         </p>
       );
     case 'invalid':
       return (
         <div>
-          <p role="alert" className="form-error">
+          <p role="alert" className="zc-form-error">
             Este link de confirmação é inválido ou expirou.
           </p>
           <p>
             <Link href="/entrar">Entrar</Link>
           </p>
           {hasSessionHint() && !resendMessage && (
-            <button type="button" onClick={resend} disabled={resending} aria-busy={resending}>
+            <button
+              type="button"
+              className="zc-button"
+              onClick={resend}
+              disabled={resending}
+              aria-busy={resending}
+            >
               Reenviar e-mail de confirmação
             </button>
           )}
           {resendMessage && <p role="status">{resendMessage}</p>}
-          {resendError && (
-            <p role="alert" className="form-error">
-              {resendError}
-            </p>
-          )}
         </div>
       );
   }

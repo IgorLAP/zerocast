@@ -55,6 +55,10 @@ jobs:
       - name: Instalar o FFmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
+      # Os Web Components do design-system são testados no Chromium real (modo browser do Vitest).
+      - name: Instalar o Chromium do Playwright
+        run: pnpm --filter @zerocast/design-system exec playwright install --with-deps chromium
+
       - run: pnpm nx affected -t lint typecheck test build
         env:
           # Placeholder: o prerender exige a variável; o valor real é configurado na Vercel.

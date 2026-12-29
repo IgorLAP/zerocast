@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { apiFetch } from '../../lib/api/client';
 import { errorMessage, isUnauthenticated } from '../../lib/error-message';
+import { toastError } from '../../lib/toast';
 import { announceSessionChange, clearSessionHint, hasSessionHint } from '../../lib/session-hint';
 
 const LOGIN_REDIRECT = '/entrar?next=/conta';
@@ -15,7 +16,6 @@ export function AccountPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
-  const [resendError, setResendError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
@@ -35,12 +35,11 @@ export function AccountPage() {
 
   async function resend() {
     setResending(true);
-    setResendError(null);
     try {
       await apiFetch('/auth/resend-confirmation', { method: 'POST' });
       setResendMessage('Enviamos um novo link de confirmação.');
     } catch (e) {
-      setResendError(errorMessage(e));
+      toastError(e);
     } finally {
       setResending(false);
     }
@@ -63,7 +62,7 @@ export function AccountPage() {
 
   if (loadError) {
     return (
-      <p role="alert" className="form-error">
+      <p role="alert" className="zc-form-error">
         {loadError}
       </p>
     );
@@ -85,25 +84,26 @@ export function AccountPage() {
         <dd>{me.emailConfirmed ? 'E-mail confirmado' : 'E-mail não confirmado'}</dd>
       </dl>
       {!me.emailConfirmed && !resendMessage && (
-        <button type="button" onClick={resend} disabled={resending} aria-busy={resending}>
+        <button
+          type="button"
+          className="zc-button"
+          onClick={resend}
+          disabled={resending}
+          aria-busy={resending}
+        >
           Reenviar e-mail de confirmação
         </button>
       )}
       {resendMessage && <p role="status">{resendMessage}</p>}
-      {resendError && (
-        <p role="alert" className="form-error">
-          {resendError}
-        </p>
-      )}
       <p>
         <Link href="/pipeline">Ver o pipeline em ação</Link>
       </p>
 
       <h2>Excluir minha conta</h2>
       {deleting ? (
-        <form className="form" onSubmit={deleteAccount} aria-busy={busy}>
+        <form className="zc-form" onSubmit={deleteAccount} aria-busy={busy}>
           <p>Isto apaga sua conta e tudo ligado a ela, e não pode ser desfeito.</p>
-          <div className="field">
+          <div className="zc-field">
             <label htmlFor="delete-password">Senha</label>
             <input
               id="delete-password"
@@ -116,21 +116,35 @@ export function AccountPage() {
             />
           </div>
           {deleteError && (
-            <p role="alert" id="delete-error" className="form-error">
+            <p role="alert" id="delete-error" className="zc-form-error">
               {deleteError}
             </p>
           )}
-          <div className="actions">
-            <button type="submit" className="danger" disabled={busy} aria-busy={busy}>
+          <div className="zc-actions">
+            <button
+              type="submit"
+              className="zc-button zc-button--secondary"
+              disabled={busy}
+              aria-busy={busy}
+            >
               Excluir definitivamente
             </button>
-            <button type="button" onClick={() => setDeleting(false)} disabled={busy}>
+            <button
+              type="button"
+              className="zc-button"
+              onClick={() => setDeleting(false)}
+              disabled={busy}
+            >
               Cancelar
             </button>
           </div>
         </form>
       ) : (
-        <button type="button" className="danger" onClick={() => setDeleting(true)}>
+        <button
+          type="button"
+          className="zc-button zc-button--secondary"
+          onClick={() => setDeleting(true)}
+        >
           Excluir minha conta
         </button>
       )}

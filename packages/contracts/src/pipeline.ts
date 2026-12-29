@@ -1,10 +1,20 @@
-/** Clipe curto do catálogo usado na demonstração do pipeline de conversão. */
+/**
+ * Clipe curto usado na demonstração do pipeline de conversão. Tem crédito e licença próprios:
+ * não precisa ser de um filme do catálogo.
+ */
 export interface DemoClip {
   slug: string;
+  /** Ex.: 'Sprite Fright (clipe)'. */
   title: string;
-  filmSlug: string;
   durationSeconds: number;
+  /** `demo/posters/<slug>.jpg` nos clipes ativos; o pôster do filme nos aposentados. */
   posterPath: string;
+  /** Atribuição exigida pela licença (CC BY): obra, autor e página da obra. */
+  credit: { work: string; author: string; url: string };
+  /** Ex.: `{ name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' }`. */
+  license: { name: string; url: string };
+  /** Aposentado: não aceita run novo, mas continua exibível nos runs antigos. */
+  retired: boolean;
 }
 
 export interface CreatePipelineRunRequest {

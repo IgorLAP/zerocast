@@ -39,7 +39,7 @@ function rendition(
 function run(over: Partial<PipelineRunView> = {}): PipelineRunView {
   return {
     id: 'r1',
-    clipSlug: 'sintel-clip',
+    clipSlug: 'spring-clip',
     status: 'ready',
     error: null,
     createdAt: '2026-12-19T10:00:00.000Z',
@@ -122,11 +122,90 @@ describe('RunXray', () => {
       />,
     );
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByText('Sintel (clipe)')).toBeTruthy();
+    expect(screen.getByText('Spring (clipe)')).toBeTruthy();
     expect(within(rowOf('360p')).getByText('Concluída')).toBeTruthy();
     expect(within(rowOf('480p')).getByText('Convertendo')).toBeTruthy();
     expect(within(rowOf('1080p')).getByText('Na fila')).toBeTruthy();
     expect(screen.queryByTestId('player')).toBeNull();
+  });
+
+  it('qualidade convertendo: cronômetro <zc-status> desde o início, sem fim', () => {
+    render(
+      <RunXray
+        run={run({
+          status: 'processing',
+          readyAt: null,
+          masterUrlPath: null,
+          renditions: [
+            rendition('360p'),
+            rendition('480p', {
+              status: 'processing',
+              startedAt: '2026-12-19T10:00:01.000Z',
+              finishedAt: null,
+              durationMs: null,
+              outputBytes: null,
+              segmentCount: null,
+            }),
+          ],
+        })}
+      />,
+    );
+    const timer = rowOf('480p').querySelector('zc-status');
+    expect(timer?.getAttribute('started-at')).toBe('2026-12-19T10:00:01.000Z');
+    expect(timer?.hasAttribute('finished-at')).toBe(false);
+    // O tempo do cronômetro é aria-hidden: a célula diz em texto que a conversão corre.
+    const hidden = within(rowOf('480p')).getByText('em andamento');
+    expect(hidden.className).toBe('zc-visually-hidden');
+    // A concluída mostra a duração medida, fixa.
+    expect(rowOf('360p').querySelector('zc-status')).toBeNull();
+    expect(within(rowOf('360p')).getByText('12,3 s')).toBeTruthy();
+  });
+
+  it('qualidade que falhou sem fim registrado não deixa cronômetro correndo', () => {
+    render(
+      <RunXray
+        run={run({
+          status: 'processing',
+          readyAt: null,
+          masterUrlPath: null,
+          renditions: [
+            rendition('360p', { status: 'failed', finishedAt: null, durationMs: null, error: 'x' }),
+          ],
+        })}
+      />,
+    );
+    expect(rowOf('360p').querySelector('zc-status')).toBeNull();
+  });
+
+  it('qualidade na fila não tem cronômetro de conversão', () => {
+    render(
+      <RunXray
+        run={run({
+          status: 'queued',
+          readyAt: null,
+          masterUrlPath: null,
+          renditions: [rendition('360p', { status: 'queued', startedAt: null, finishedAt: null })],
+        })}
+      />,
+    );
+    expect(rowOf('360p').querySelector('zc-status')).toBeNull();
+  });
+
+  it.each(['queued', 'processing'] as const)(
+    'run %s: tempo total corre num <zc-status> desde a criação',
+    (status) => {
+      render(<RunXray run={run({ status, readyAt: null, masterUrlPath: null })} />);
+      const total = screen.getByText(/Tempo total/);
+      const timer = total.querySelector('zc-status');
+      expect(timer?.getAttribute('started-at')).toBe('2026-12-19T10:00:00.000Z');
+      expect(timer?.hasAttribute('finished-at')).toBe(false);
+      expect(total.textContent).toBe('Tempo total: em andamento');
+      expect(within(total).getByText('em andamento').className).toBe('zc-visually-hidden');
+    },
+  );
+
+  it('run que falhou não mostra tempo total', () => {
+    render(<RunXray run={run({ status: 'failed', readyAt: null, masterUrlPath: null })} />);
     expect(screen.queryByText(/Tempo total/)).toBeNull();
   });
 
@@ -140,8 +219,8 @@ describe('RunXray', () => {
     expect(screen.getByText('Tempo total: 42,5 s')).toBeTruthy();
     const player = screen.getByTestId('player');
     expect(player.getAttribute('data-src')).toBe('https://m.ex/m/demo-r1/master.m3u8');
-    expect(player.getAttribute('data-poster')).toBe('https://m.ex/catalog/sintel/poster.jpg');
-    expect(player.getAttribute('data-title')).toBe('Sintel (clipe)');
+    expect(player.getAttribute('data-poster')).toBe('https://m.ex/demo/posters/spring-clip.jpg');
+    expect(player.getAttribute('data-title')).toBe('Spring (clipe)');
     expect(player.getAttribute('data-film')).toBe('');
   });
 
@@ -274,6 +353,31 @@ describe('RunXray', () => {
       'Última qualidade concluída: —',
       'Pronto: —',
     ]);
+  });
+
+  it('mostra o crédito do clipe com link para a licença', () => {
+    render(<RunXray run={run()} />);
+    const license = screen.getByRole('link', { name: 'CC BY 4.0' });
+    expect(license.getAttribute('href')).toBe('https://creativecommons.org/licenses/by/4.0/');
+    expect(screen.getByRole('link', { name: 'Spring' }).getAttribute('href')).toBe(
+      'https://cloud.blender.org/spring',
+    );
+    expect(
+      screen.getByText(/, de Blender Foundation \(recortado e convertido\)\. Licença/),
+    ).toBeTruthy();
+  });
+
+  it('run de clipe aposentado mostra o título e o crédito do clipe, não o slug', () => {
+    render(<RunXray run={run({ clipSlug: 'sintel-clip' })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Sintel (clipe)' })).toBeTruthy();
+    expect(screen.queryByText('sintel-clip')).toBeNull();
+    expect(screen.getByTestId('player').getAttribute('data-title')).toBe('Sintel (clipe)');
+    expect(screen.getByRole('link', { name: 'Sintel' }).getAttribute('href')).toBe(
+      'https://durian.blender.org/',
+    );
+    expect(
+      screen.getByText(/, de Blender Foundation \(recortado e convertido\)\. Licença/),
+    ).toBeTruthy();
   });
 
   it('tamanho abaixo de 1 MB aparece em KB', () => {

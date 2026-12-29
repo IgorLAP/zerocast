@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: 'Política de privacidade' };
 
 export default function PrivacyPage() {
   return (
-    <article className="narrow prose">
+    <article className="zc-narrow prose">
       <PageTitle>Política de privacidade</PageTitle>
       <p>
         O zerocast é um projeto de portfólio, sem fins comerciais. Esta página explica, de forma

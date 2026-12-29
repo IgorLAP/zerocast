@@ -273,7 +273,7 @@ describe('auth', () => {
       ).toBe(200);
     });
 
-    it('falha do e-mail no reenvio: 202, registra e o link antigo continua valendo', async () => {
+    it('falha do e-mail no reenvio: 502 email_send_failed, registra e o link antigo continua valendo', async () => {
       await register();
       const first = tokenOf(emails()[0]!.confirmUrl);
       const login = await post('/auth/login', { email: 'foo@example.com', password: PASSWORD });
@@ -281,8 +281,14 @@ describe('auth', () => {
       vi.spyOn(mailer, 'sendConfirmation').mockRejectedValue(new Error('smtp fora'));
       const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       const res = await post('/auth/resend-confirmation', {}, sessionCookie(login));
-      expect(res.status).toBe(202);
-      expect(logged).toHaveBeenCalledTimes(1);
+      expect(res.status).toBe(502);
+      expect(res.body).toMatchObject({
+        code: 'email_send_failed',
+        message: 'Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.',
+      });
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('smtp fora'));
+      // O token recém-criado é apagado; sobra só o do cadastro.
+      expect(await db.select().from(emailTokens)).toHaveLength(1);
       vi.restoreAllMocks();
       expect((await post('/auth/confirm', { token: first })).status).toBe(200);
     });

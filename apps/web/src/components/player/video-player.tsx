@@ -137,7 +137,7 @@ export function VideoPlayer({ src, poster, title, subtitles, filmSlug }: Props) 
       {resumeAt !== null && !dismissed && (
         <p className="resume-notice">
           <span>Continuando de {formatTimestamp(resumeAt)}</span>{' '}
-          <button type="button" className="link-button" onClick={restart}>
+          <button type="button" className="zc-link-button" onClick={restart}>
             Começar do início
           </button>
         </p>

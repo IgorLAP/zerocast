@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Nova senha' };
 
 export default function ResetPasswordPage() {
   return (
-    <section className="narrow">
+    <section className="zc-narrow">
       <PageTitle>Nova senha</PageTitle>
       <Suspense>
         <ResetPasswordForm />

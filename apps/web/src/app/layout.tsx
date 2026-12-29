@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { AccountMenu } from '../components/account-menu';
+import { DesignSystemElements } from '../components/design-system-elements';
 import '@zerocast/design-system/tokens.css';
+import '@zerocast/design-system/components.css';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,6 +21,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <AccountMenu />
         </header>
         <main>{children}</main>
+        <zc-toaster></zc-toaster>
+        <DesignSystemElements />
       </body>
     </html>
   );

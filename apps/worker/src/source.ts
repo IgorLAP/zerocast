@@ -1,4 +1,4 @@
-import { getDemoClip } from '@zerocast/catalog';
+import { findDemoClip } from '@zerocast/catalog';
 import { schema, type Database } from '@zerocast/db';
 import type { SourceInfo } from '@zerocast/hls';
 import { eq } from 'drizzle-orm';
@@ -25,7 +25,7 @@ export async function fetchSource(
     .from(schema.pipelineRuns)
     .where(eq(schema.pipelineRuns.id, runId));
   if (!run) throw new Error('Run não encontrado');
-  if (!getDemoClip(run.clipSlug)) {
+  if (!findDemoClip(run.clipSlug)) {
     throw new Error(`Clipe de demonstração desconhecido: ${run.clipSlug}`);
   }
   const file = join(dir, 'source.mp4');

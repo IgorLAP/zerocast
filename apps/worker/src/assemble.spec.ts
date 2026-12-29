@@ -69,7 +69,7 @@ describe('assembleRun', () => {
     await assembleRun(deps, runId);
 
     expect(storage.ops.map((o) => o.op)).toEqual(['download', 'put']);
-    expect(storage.ops[0]).toEqual({ op: 'download', key: 'demo/sources/sintel-clip.mp4' });
+    expect(storage.ops[0]).toEqual({ op: 'download', key: 'demo/sources/spring-clip.mp4' });
     const put = storage.ops[1];
     expect(put).toMatchObject({ op: 'put', key: `m/demo-${runId}/master.m3u8` });
     const master = put?.op === 'put' ? put.body : '';

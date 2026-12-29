@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Entrar' };
 
 export default function LoginPage() {
   return (
-    <section className="narrow">
+    <section className="zc-narrow">
       <PageTitle>Entrar</PageTitle>
       <Suspense>
         <LoginForm />

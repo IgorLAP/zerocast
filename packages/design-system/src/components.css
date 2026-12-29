@@ -1,0 +1,202 @@
+/*
+ * Primitivos do Design System zerocast: classes `zc-*` em CSS puro, sem
+ * dependência de framework (servem ao Next e ao Angular). Os valores vêm
+ * das variáveis de `tokens.css`, que precisa ser carregado antes.
+ */
+
+/* Botão */
+.zc-button {
+  padding: var(--zc-space-2) var(--zc-space-4);
+  border: 1px solid var(--zc-color-accent);
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-accent);
+  color: var(--zc-color-bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zc-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.zc-button.zc-button--secondary {
+  border-color: var(--zc-color-text-muted);
+  background: transparent;
+  color: var(--zc-color-text);
+}
+
+/* Botão com cara de link; usado sozinho, sem `zc-button`. */
+.zc-link-button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--zc-radius);
+  background: none;
+  color: var(--zc-color-accent);
+  font: inherit;
+  font-weight: 400;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.zc-link-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Formulário */
+.zc-form {
+  display: grid;
+  gap: var(--zc-space-4);
+}
+
+.zc-field {
+  display: grid;
+  gap: var(--zc-space-1);
+}
+
+.zc-field--check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--zc-space-2);
+}
+
+.zc-field input:not([type='checkbox']) {
+  padding: var(--zc-space-2) var(--zc-space-3);
+  border: 1px solid var(--zc-color-text-muted);
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-surface);
+  color: var(--zc-color-text);
+  font: inherit;
+}
+
+.zc-actions {
+  display: flex;
+  gap: var(--zc-space-3);
+}
+
+.zc-form-error {
+  color: var(--zc-color-text);
+  border-left: 3px solid var(--zc-color-focus);
+  padding-left: var(--zc-space-3);
+}
+
+/* Avisos e texto */
+.zc-notice {
+  border-left: 3px solid var(--zc-color-accent);
+  padding-left: var(--zc-space-3);
+}
+
+.zc-muted {
+  color: var(--zc-color-text-muted);
+}
+
+/* Texto só para leitores de tela: fora da tela, mas na árvore de acessibilidade. */
+.zc-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Layout */
+.zc-narrow {
+  max-width: 32rem;
+}
+
+/* Tabela */
+.zc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.zc-table caption {
+  text-align: left;
+  color: var(--zc-color-text-muted);
+}
+
+.zc-table th,
+.zc-table td {
+  padding: var(--zc-space-2) var(--zc-space-3);
+  border-bottom: 1px solid var(--zc-color-surface);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Status com cronômetro: `<zc-status>` (Web Component, Light DOM) */
+zc-status {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Com o cronômetro, reserva a largura do tempo para a célula não pular quando ele aparece. */
+zc-status[started-at] {
+  min-inline-size: 5ch;
+}
+
+.zc-status__time {
+  color: var(--zc-color-text-muted);
+}
+
+/* Avisos passageiros: `<zc-toaster>` (Web Component, Light DOM) */
+zc-toaster {
+  position: fixed;
+  inset-inline-end: var(--zc-space-4);
+  inset-block-end: var(--zc-space-4);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--zc-space-2);
+  max-inline-size: min(24rem, calc(100vw - 2 * var(--zc-space-4)));
+  /* A área vazia não bloqueia cliques na página; os toasts sim. */
+  pointer-events: none;
+}
+
+.zc-toaster__region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zc-space-2);
+}
+
+.zc-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--zc-space-3);
+  padding: var(--zc-space-3) var(--zc-space-4);
+  border: 1px solid var(--zc-color-text-muted);
+  border-left-width: 4px;
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-surface);
+  color: var(--zc-color-text);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35);
+  pointer-events: auto;
+}
+
+.zc-toast--error {
+  border-left-color: var(--zc-color-focus);
+}
+
+.zc-toast--info {
+  border-left-color: var(--zc-color-accent);
+}
+
+.zc-toast__message {
+  flex: 1;
+  margin: 0;
+}
+
+/* Antes da definição (o JavaScript carrega depois da hidratação), nada ocupa espaço nem pula. */
+zc-toaster:not(:defined) {
+  display: none;
+}
+
+zc-status:not(:defined) {
+  visibility: hidden;
+}

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { CLIP_SECONDS, getDemoClip } from '@zerocast/catalog';
-import { buildClipArgs } from './clip-args.js';
+import { headersFor } from '@zerocast/hls';
+import { buildClipArgs, buildClipPosterArgs } from './clip-args.js';
 import { createR2Client } from './r2-client.js';
 
 const ENV_FILE = resolve(import.meta.dirname, '..', '.env.local');
@@ -21,8 +22,8 @@ async function main(): Promise<void> {
 
   const [source, clipSlug, startArg, durationArg = String(CLIP_SECONDS)] = process.argv.slice(2);
   if (!source || !clipSlug || startArg === undefined) fail(USAGE);
-  if (!getDemoClip(clipSlug))
-    fail(`clipSlug '${clipSlug}' desconhecido (veja demoClips em @zerocast/catalog)`);
+  const clip = getDemoClip(clipSlug);
+  if (!clip) fail(`clipSlug '${clipSlug}' desconhecido (veja demoClips em @zerocast/catalog)`);
   if (!existsSync(source)) fail(`arquivo-fonte não encontrado: ${source}`);
   const NUMBER = /^\d+(\.\d+)?$/;
   if (!NUMBER.test(startArg)) fail(`início inválido: '${startArg}'`);
@@ -60,6 +61,34 @@ async function main(): Promise<void> {
       }),
     );
     console.log(`enviado: ${key} (bucket '${bucket}')`);
+
+    // Pôster público (demo/posters/, fora das regras de expiração), servido pelo cache do Cloudflare.
+    const posterKey = clip.posterPath;
+    const posterFile = join(dir, `${clipSlug}.jpg`);
+    console.log(`> ffmpeg pôster do quadro em ${start + duration / 2}s`);
+    const posterRes = spawnSync(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        ...buildClipPosterArgs(source, start, duration, posterFile),
+      ],
+      { stdio: 'inherit' },
+    );
+    if (posterRes.status !== 0) throw new Error('ffmpeg falhou ao gerar o pôster');
+
+    const { contentType, cacheControl } = headersFor(posterKey);
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: posterKey,
+        Body: await readFile(posterFile),
+        ContentType: contentType,
+        CacheControl: cacheControl,
+      }),
+    );
+    console.log(`enviado: ${posterKey} (bucket '${bucket}')`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

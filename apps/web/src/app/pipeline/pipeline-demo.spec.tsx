@@ -8,6 +8,8 @@ vi.mock('../../lib/session-hint', () => ({ hasSessionHint: mock.hasSessionHint }
 vi.mock('../../components/player/video-player', () => ({
   VideoPlayer: () => <div data-testid="player" />,
 }));
+const toast = vi.hoisted(() => ({ toastError: vi.fn(), showToast: vi.fn() }));
+vi.mock('../../lib/toast', () => toast);
 
 import { PipelineDemo } from './pipeline-demo';
 import { runTime } from './run-history';
@@ -16,6 +18,8 @@ const LOCK_NOTICE =
   'Demonstração pausada. Este é um projeto de portfólio que roda 100% dentro das cotas gratuitas de cloud. Para garantir custo zero, a conversão de vídeos é pausada automaticamente quando o uso mensal chega perto do limite. Os filmes do catálogo continuam disponíveis normalmente.';
 const QUOTA_NOTICE = 'As conversões de hoje acabaram; volte amanhã.';
 const ACCOUNT_NOTICE = 'Você já usou as 3 conversões de hoje; volte amanhã.';
+const INTRO =
+  'Esta página é uma demonstração do funcionamento interno do zerocast: a fila, a conversão das 4 qualidades em paralelo e a montagem do master HLS. Os clipes são trechos curtos de filmes abertos, de propósito: assim a conversão é segura e cabe nas cotas gratuitas.';
 const STATUS = { locked: false, dailyRemaining: 5, accountRemaining: 3, convertedToday: [] };
 
 const me = { id: 'u1', email: 'ana@example.com', role: 'user', emailConfirmed: true };
@@ -27,7 +31,7 @@ function runView(
 ): PipelineRunView {
   return {
     id,
-    clipSlug: 'sintel-clip',
+    clipSlug: 'spring-clip',
     status,
     error: null,
     createdAt: '2026-12-19T10:00:00.000Z',
@@ -88,6 +92,7 @@ async function convertButton(index: number): Promise<HTMLElement> {
 describe('PipelineDemo', () => {
   beforeEach(() => {
     mock.apiFetch.mockReset();
+    toast.toastError.mockReset();
     mock.hasSessionHint.mockReturnValue(true);
     vi.stubEnv('NEXT_PUBLIC_MEDIA_BASE_URL', 'https://m.ex');
   });
@@ -129,38 +134,127 @@ describe('PipelineDemo', () => {
     expect(mock.apiFetch).toHaveBeenCalledWith('/auth/resend-confirmation', { method: 'POST' });
   });
 
-  it('falha no reenvio mostra a mensagem da API', async () => {
+  it('falha no reenvio vira toast, não alerta inline', async () => {
     serve({ me: { ...me, emailConfirmed: false } });
     render(<PipelineDemo />);
     const button = await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' });
-    mock.apiFetch.mockRejectedValueOnce({ status: 429, code: 'rate_limited', message: 'Calma.' });
+    const error = { status: 429, code: 'rate_limited', message: 'Calma.' };
+    mock.apiFetch.mockRejectedValueOnce(error);
     fireEvent.click(button);
-    expect((await screen.findByRole('alert')).textContent).toBe('Calma.');
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith(error));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('confirmado vê os 3 clipes, cada um com o botão Converter', async () => {
     serve({});
     render(<PipelineDemo />);
-    expect(await screen.findByText('Big Buck Bunny (clipe)')).toBeTruthy();
-    expect(screen.getByText('Sintel (clipe)')).toBeTruthy();
-    expect(screen.getByText('Tears of Steel (clipe)')).toBeTruthy();
+    expect(await screen.findByText('Sprite Fright (clipe)')).toBeTruthy();
+    expect(screen.getByText('Spring (clipe)')).toBeTruthy();
+    expect(screen.getByText('Cosmos Laundromat (clipe)')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(3);
-    for (const title of ['Big Buck Bunny (clipe)', 'Sintel (clipe)', 'Tears of Steel (clipe)']) {
+    for (const title of ['Sprite Fright (clipe)', 'Spring (clipe)', 'Cosmos Laundromat (clipe)']) {
       expect(screen.getByRole('button', { name: `Converter ${title}` })).toBeTruthy();
     }
   });
 
-  it('cada clipe mostra o pôster do filme', async () => {
+  it('a introdução explica a demonstração', async () => {
+    serve({});
+    render(<PipelineDemo />);
+    expect(await screen.findByText(INTRO)).toBeTruthy();
+  });
+
+  it('cada clipe mostra o crédito com link para a obra e para a licença', async () => {
+    serve({});
+    render(<PipelineDemo />);
+    await convertButton(0);
+    const items = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    const expected: [string, string, string][] = [
+      ['Sprite Fright', 'CC BY 1.0', 'https://creativecommons.org/licenses/by/1.0/'],
+      ['Spring', 'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+      ['Cosmos Laundromat', 'CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/'],
+    ];
+    items.forEach((item, i) => {
+      const [work, name, url] = expected[i] ?? ['', '', ''];
+      const license = within(item).getByRole('link', { name });
+      expect(license.getAttribute('href')).toBe(url);
+      expect(item.textContent).toContain(
+        `Trecho de ${work}, de Blender Foundation (recortado e convertido). Licença ${name}.`,
+      );
+    });
+    const work = screen.getByRole('link', { name: 'Spring' });
+    expect(work.getAttribute('href')).toBe('https://cloud.blender.org/spring');
+  });
+
+  describe('ao voltar para a aba', () => {
+    let visibility: DocumentVisibilityState = 'visible';
+    beforeEach(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibility,
+      });
+    });
+    afterEach(() => {
+      // Volta à propriedade do protótipo.
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    });
+    const statusCalls = () =>
+      mock.apiFetch.mock.calls.filter(([path]) => path === '/pipeline/status').length;
+
+    it('aba visível de novo busca o status e atualiza os convertidos de hoje', async () => {
+      const routes: Routes = {};
+      serve(routes);
+      render(<PipelineDemo />);
+      await convertButton(0);
+      expect(statusCalls()).toBe(1);
+
+      routes.status = { ...STATUS, convertedToday: ['spring-clip'] };
+      visibility = 'visible';
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(statusCalls()).toBe(2);
+      expect(
+        await screen.findByRole('button', { name: 'Spring (clipe): convertido hoje' }),
+      ).toBeTruthy();
+    });
+
+    it('aba escondida não busca o status', async () => {
+      serve({});
+      render(<PipelineDemo />);
+      await convertButton(0);
+      visibility = 'hidden';
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(statusCalls()).toBe(1);
+    });
+
+    it('visitante não busca o status ao voltar para a aba', async () => {
+      mock.hasSessionHint.mockReturnValue(false);
+      serve({});
+      render(<PipelineDemo />);
+      await screen.findByRole('link', { name: 'Entre na sua conta' });
+      visibility = 'visible';
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(statusCalls()).toBe(0);
+    });
+  });
+
+  it('cada clipe mostra o próprio pôster', async () => {
     serve({});
     const { container } = render(<PipelineDemo />);
-    await screen.findByText('Sintel (clipe)');
+    await screen.findByText('Spring (clipe)');
     const posters = [...container.querySelectorAll('.clip-list img')].map((img) =>
       img.getAttribute('src'),
     );
     expect(posters).toEqual([
-      'https://m.ex/catalog/big-buck-bunny/poster.jpg',
-      'https://m.ex/catalog/sintel/poster.jpg',
-      'https://m.ex/catalog/tears-of-steel/poster.jpg',
+      'https://m.ex/demo/posters/sprite-fright-clip.jpg',
+      'https://m.ex/demo/posters/spring-clip.jpg',
+      'https://m.ex/demo/posters/cosmos-laundromat-clip.jpg',
     ]);
   });
 
@@ -194,21 +288,22 @@ describe('PipelineDemo', () => {
   });
 
   it('clipe convertido hoje mostra "Convertido hoje" com o botão desativado', async () => {
-    serve({ status: { ...STATUS, convertedToday: ['sintel-clip'] } });
+    serve({ status: { ...STATUS, convertedToday: ['spring-clip'] } });
     render(<PipelineDemo />);
-    const done = await screen.findByRole('button', { name: 'Sintel (clipe): convertido hoje' });
+    const done = await screen.findByRole('button', { name: 'Spring (clipe): convertido hoje' });
     expect(done.textContent).toBe('Convertido hoje');
     expect((done as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Converter Sintel (clipe)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Converter Spring (clipe)' })).toBeNull();
   });
 
   it('retoma o run atual ao abrir a página e mostra a conversão em vez da escolha', async () => {
     serve({ list: [runView('r0')], runs: { r0: runView('r0') } });
     render(<PipelineDemo />);
     expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
-    expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r0');
-    expect(screen.queryByText('Big Buck Bunny (clipe)')).toBeNull();
+    // O polling começa num efeito passivo, que pode rodar depois do commit que mostra a linha.
+    await waitFor(() => expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r0'));
+    expect(screen.queryByText('Sprite Fright (clipe)')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
   });
 
@@ -270,7 +365,7 @@ describe('PipelineDemo', () => {
     expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
     expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs', {
       method: 'POST',
-      json: { clipSlug: 'sintel-clip' },
+      json: { clipSlug: 'spring-clip' },
     });
     expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r1');
   });
@@ -300,10 +395,10 @@ describe('PipelineDemo', () => {
     render(<PipelineDemo />);
     const button = await convertButton(1);
     // Daqui em diante o servidor já conta o run criado.
-    routes.status = { ...STATUS, accountRemaining: 2, convertedToday: ['sintel-clip'] };
+    routes.status = { ...STATUS, accountRemaining: 2, convertedToday: ['spring-clip'] };
     fireEvent.click(button);
     expect(
-      await screen.findByRole('button', { name: 'Sintel (clipe): convertido hoje' }),
+      await screen.findByRole('button', { name: 'Spring (clipe): convertido hoje' }),
     ).toBeTruthy();
   });
 
@@ -341,7 +436,7 @@ describe('PipelineDemo', () => {
     expect(
       await screen.findByRole(
         'button',
-        { name: 'Sintel (clipe): convertido hoje' },
+        { name: 'Spring (clipe): convertido hoje' },
         { timeout: 3000 },
       ),
     ).toBeTruthy();
@@ -390,18 +485,20 @@ describe('PipelineDemo', () => {
     render(<PipelineDemo />);
     fireEvent.click(await convertButton(2));
     const done = await screen.findByRole('button', {
-      name: 'Tears of Steel (clipe): convertido hoje',
+      name: 'Cosmos Laundromat (clipe): convertido hoje',
     });
     expect((done as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByRole('button', { name: /^Converter/ })).toHaveLength(2);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('outro erro no POST aparece em role=alert e libera os botões', async () => {
-    serve({ post: { status: 502, code: 'worker_unavailable', message: 'Conversor fora do ar.' } });
+  it('outro erro no POST vira toast, não alerta inline, e libera os botões', async () => {
+    const error = { status: 502, code: 'worker_unavailable', message: 'Conversor fora do ar.' };
+    serve({ post: error });
     render(<PipelineDemo />);
     fireEvent.click(await convertButton(0));
-    expect((await screen.findByRole('alert')).textContent).toBe('Conversor fora do ar.');
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith(error));
+    expect(screen.queryByRole('alert')).toBeNull();
     for (const button of screen.getAllByRole('button', { name: /^Converter/ })) {
       expect((button as HTMLButtonElement).disabled).toBe(false);
     }
@@ -473,13 +570,13 @@ describe('PipelineDemo', () => {
     const listCalls = () =>
       mock.apiFetch.mock.calls.filter(([path, init]) => path === '/pipeline/runs' && !init).length;
 
-    const R2 = ready('r2', 'big-buck-bunny-clip', '2026-12-19T12:30:00.000Z');
+    const R2 = ready('r2', 'sprite-fright-clip', '2026-12-19T12:30:00.000Z');
     const R1 = runView('r1', 'failed', {
-      clipSlug: 'sintel-clip',
+      clipSlug: 'spring-clip',
       createdAt: '2026-12-19T11:15:00.000Z',
       error: 'tempo esgotado',
     });
-    const R0 = ready('r0', 'tears-of-steel-clip', '2026-12-18T20:05:00.000Z', true);
+    const R0 = ready('r0', 'cosmos-laundromat-clip', '2026-12-18T20:05:00.000Z', true);
 
     it('sem conversões nas últimas 24 h, a seção não aparece', async () => {
       serve({});
@@ -493,14 +590,12 @@ describe('PipelineDemo', () => {
       render(<PipelineDemo />);
       expect(await screen.findByRole('heading', { name: 'Suas conversões' })).toBeTruthy();
       expect(items().map((b) => b.textContent)).toEqual([
-        `Big Buck Bunny (clipe) · ${at(R2.createdAt)} · Pronto`,
-        `Sintel (clipe) · ${at(R1.createdAt)} · Falhou`,
-        `Tears of Steel (clipe) · ${at(R0.createdAt)} · Expirado`,
+        `Sprite Fright (clipe) · ${at(R2.createdAt)} · Pronto`,
+        `Spring (clipe) · ${at(R1.createdAt)} · Falhou`,
+        `Cosmos Laundromat (clipe) · ${at(R0.createdAt)} · Expirado`,
       ]);
       expect(items().map((b) => b.getAttribute('aria-current'))).toEqual(['true', null, null]);
-      expect(
-        screen.getByRole('heading', { level: 2, name: 'Big Buck Bunny (clipe)' }),
-      ).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 2, name: 'Sprite Fright (clipe)' })).toBeTruthy();
       expect(screen.getByTestId('player')).toBeTruthy();
       // Runs finais vêm prontos da lista: nada a acompanhar.
       expect(mock.apiFetch.mock.calls.some(([path]) => path.startsWith('/pipeline/runs/'))).toBe(
@@ -513,7 +608,7 @@ describe('PipelineDemo', () => {
       render(<PipelineDemo />);
       await screen.findByRole('heading', { name: 'Suas conversões' });
       fireEvent.click(items()[1]!);
-      expect(screen.getByRole('heading', { level: 2, name: 'Sintel (clipe)' })).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 2, name: 'Spring (clipe)' })).toBeTruthy();
       expect(screen.queryByTestId('player')).toBeNull();
       expect(screen.getByRole('alert').textContent).toBe('tempo esgotado');
       expect(screen.getByRole('status').textContent).toBe('Estado da conversão: Falhou');
@@ -521,7 +616,7 @@ describe('PipelineDemo', () => {
 
       fireEvent.click(items()[2]!);
       expect(
-        screen.getByRole('heading', { level: 2, name: 'Tears of Steel (clipe)' }),
+        screen.getByRole('heading', { level: 2, name: 'Cosmos Laundromat (clipe)' }),
       ).toBeTruthy();
       expect(
         screen.getByText('O vídeo convertido foi apagado; converta de novo para assistir.'),
@@ -533,38 +628,36 @@ describe('PipelineDemo', () => {
       serve({
         list: [R2],
         post: { runId: 'r3' },
-        runs: { r3: runView('r3', 'processing', { clipSlug: 'sintel-clip' }) },
+        runs: { r3: runView('r3', 'processing', { clipSlug: 'spring-clip' }) },
       });
       render(<PipelineDemo />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Converter Sintel (clipe)' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Converter Spring (clipe)' }));
       await waitFor(() => expect(items()).toHaveLength(2));
-      expect(items()[0]!.textContent).toMatch(/^Sintel \(clipe\) · .* · Convertendo$/);
+      expect(items()[0]!.textContent).toMatch(/^Spring \(clipe\) · .* · Convertendo$/);
       expect(items().map((b) => b.getAttribute('aria-current'))).toEqual(['true', null]);
-      expect(screen.getByRole('heading', { level: 2, name: 'Sintel (clipe)' })).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 2, name: 'Spring (clipe)' })).toBeTruthy();
       // A escolha some enquanto a conversão roda; o histórico continua.
       expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
     });
 
     it('com um run ativo, ver um antigo mantém o acompanhamento; ao terminar, a lista é atualizada', async () => {
-      const active = runView('r3', 'processing', { clipSlug: 'sintel-clip' });
+      const active = runView('r3', 'processing', { clipSlug: 'spring-clip' });
       const routes: Routes = { list: [active, R2], runs: { r3: active } };
       serve(routes);
       render(<PipelineDemo />);
       await screen.findByRole('heading', { name: 'Suas conversões' });
       fireEvent.click(items()[1]!);
-      expect(
-        screen.getByRole('heading', { level: 2, name: 'Big Buck Bunny (clipe)' }),
-      ).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 2, name: 'Sprite Fright (clipe)' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
       expect(listCalls()).toBe(1);
 
-      const done = ready('r3', 'sintel-clip', active.createdAt);
+      const done = ready('r3', 'spring-clip', active.createdAt);
       routes.runs = { r3: done };
       routes.list = [done, R2];
       expect(
         await history().findByRole(
           'button',
-          { name: `Sintel (clipe) · ${at(done.createdAt)} · Pronto` },
+          { name: `Spring (clipe) · ${at(done.createdAt)} · Pronto` },
           { timeout: 3000 },
         ),
       ).toBeTruthy();
@@ -575,7 +668,7 @@ describe('PipelineDemo', () => {
     });
 
     it('uma resposta atrasada do histórico não tira da lista o run criado depois', async () => {
-      const active = runView('r3', 'processing', { clipSlug: 'sintel-clip' });
+      const active = runView('r3', 'processing', { clipSlug: 'spring-clip' });
       const routes: Routes = { list: [active, R2], runs: { r3: active }, post: { runId: 'r4' } };
       serve(routes);
       const served = mock.apiFetch.getMockImplementation()!;
@@ -586,27 +679,27 @@ describe('PipelineDemo', () => {
         listCall += 1;
         if (listCall !== 2) return served(path, init);
         // A consulta disparada pelo fim do r3 só responde depois do run novo, sem ele.
-        const stale = { runs: [ready('r3', 'sintel-clip', active.createdAt), R2] };
+        const stale = { runs: [ready('r3', 'spring-clip', active.createdAt), R2] };
         return new Promise((resolve) => (releaseLate = () => resolve(stale)));
       });
       render(<PipelineDemo />);
       await screen.findByRole('heading', { name: 'Suas conversões' });
 
-      routes.runs = { r3: ready('r3', 'sintel-clip', active.createdAt) };
+      routes.runs = { r3: ready('r3', 'spring-clip', active.createdAt) };
       await waitFor(() => expect(listCall).toBe(2), { timeout: 3000 });
       const fresh = runView('r4', 'processing', {
-        clipSlug: 'tears-of-steel-clip',
+        clipSlug: 'cosmos-laundromat-clip',
         createdAt: '2026-12-19T12:00:00.000Z',
       });
       routes.runs = { r4: fresh };
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Converter Tears of Steel (clipe)' }),
+        await screen.findByRole('button', { name: 'Converter Cosmos Laundromat (clipe)' }),
       );
       await waitFor(() => expect(items()).toHaveLength(3));
 
       await act(async () => releaseLate());
       expect(items()).toHaveLength(3);
-      expect(items()[0]!.textContent).toMatch(/^Tears of Steel \(clipe\) · .* · Convertendo$/);
+      expect(items()[0]!.textContent).toMatch(/^Cosmos Laundromat \(clipe\) · .* · Convertendo$/);
       expect(items()[0]!.getAttribute('aria-current')).toBe('true');
     });
   });
