@@ -8,6 +8,10 @@ export interface Env {
   databaseUrl: string;
   appBaseUrl: string;
   corsOrigins: string[];
+  /**
+   * `COOKIE_DOMAIN` (produção: `.zerocast.dev`): domínio do `zc_logged` e do `zc_session` antigo a
+   * apagar. O `zc_session` novo nunca leva `Domain` e vale só para o host da API.
+   */
   cookieDomain?: string;
   cookieSecure: boolean;
   originSecret?: string;

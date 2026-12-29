@@ -74,7 +74,7 @@ describe('auth', () => {
   const sessionCookie = (res: request.Response) =>
     (res.headers['set-cookie'] as unknown as string[])
       .map((c) => c.split(';')[0]!)
-      .filter((c) => c.startsWith('zc_session='))
+      .filter((c) => c.startsWith('zc_session=') && c !== 'zc_session=')
       .join('');
 
   async function confirmed(email = 'foo@example.com') {
@@ -570,6 +570,72 @@ describe('auth', () => {
 
     it('GET /me sem sessão → 401', async () => {
       expect((await request(app.getHttpServer()).get('/me')).status).toBe(401);
+    });
+  });
+
+  describe('cookie só no host da API (COOKIE_DOMAIN configurado)', () => {
+    beforeEach(async () => {
+      await app.close();
+      app = await createApp(
+        testEnv({ mailer: 'file', mailOutboxFile: outbox, cookieDomain: '.zerocast.dev' }),
+      );
+      db = app.get<Database>(DB);
+      app.get(AuthService, { strict: false }).registerMinResponseMs = 0;
+    });
+    const setCookies = (res: request.Response) => res.headers['set-cookie'] as unknown as string[];
+    const login = (email = 'foo@example.com') => post('/auth/login', { email, password: PASSWORD });
+
+    it('login: zc_session sem Domain, zc_logged no domínio pai e apaga o zc_session antigo', async () => {
+      await confirmed();
+      const cookies = setCookies(await login());
+      const session = cookies.filter((c) => c.startsWith('zc_session='));
+      expect(session).toHaveLength(2);
+      expect(session[0]).toMatch(/^zc_session=[^;]+;.*HttpOnly/);
+      expect(session[0]).not.toMatch(/Domain=/i);
+      expect(session[1]).toMatch(/^zc_session=;.*Domain=\.zerocast\.dev.*Expires=Thu, 01 Jan 1970/);
+      expect(cookies.find((c) => c.startsWith('zc_logged='))).toMatch(
+        /^zc_logged=1;.*Domain=\.zerocast\.dev/,
+      );
+    });
+
+    it('logout apaga os três cookies', async () => {
+      await confirmed();
+      const out = await post('/auth/logout', {}, sessionCookie(await login()));
+      expect(out.status).toBe(204);
+      const cleared = setCookies(out);
+      expect(cleared).toHaveLength(3);
+      for (const c of cleared) expect(c).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(cleared[0]).toMatch(/^zc_session=;/);
+      expect(cleared[0]).not.toMatch(/Domain=/i);
+      expect(cleared[1]).toMatch(/^zc_session=;.*Domain=\.zerocast\.dev/);
+      expect(cleared[2]).toMatch(/^zc_logged=;.*Domain=\.zerocast\.dev/);
+    });
+
+    it('dois zc_session, o primeiro revogado: /me usa o válido e reemite os cookies', async () => {
+      await confirmed('velho@example.com');
+      await confirmed('novo@example.com');
+      const revoked = sessionCookie(await login('velho@example.com'));
+      expect((await post('/auth/logout', {}, revoked)).status).toBe(204);
+      const valid = sessionCookie(await login('novo@example.com'));
+      const me = await request(app.getHttpServer())
+        .get('/me')
+        .set('Cookie', `${revoked}; ${valid}`);
+      expect(me.status).toBe(200);
+      expect((me.body as Me).email).toBe('novo@example.com');
+      const reissued = setCookies(me).join('\n');
+      expect(reissued).toContain(`${valid};`);
+      expect(reissued).toMatch(/zc_session=;.*Domain=\.zerocast\.dev.*Expires=Thu, 01 Jan 1970/);
+    });
+
+    it('logout com dois zc_session revoga as duas sessões', async () => {
+      await confirmed();
+      const a = sessionCookie(await login());
+      const b = sessionCookie(await login());
+      expect((await post('/auth/logout', {}, `${a}; ${b}`)).status).toBe(204);
+      for (const cookie of [a, b]) {
+        const me = await request(app.getHttpServer()).get('/me').set('Cookie', cookie);
+        expect(me.status).toBe(401);
+      }
     });
   });
 
