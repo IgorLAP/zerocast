@@ -10,7 +10,7 @@ Segredos (chaves, tokens) **nunca** vão para arquivo versionado nem para o chat
 
 Os clipes da demonstração passam a vir de três filmes abertos da Blender Foundation (baixados no Blender Studio), fora do catálogo, cada um com pôster próprio: `sprite-fright-clip` (Sprite Fright), `spring-clip` (Spring) e `cosmos-laundromat-clip` (Cosmos Laundromat). Os slugs, créditos e licenças estão em `packages/catalog/src/demo-clips.ts`.
 
-O `media:clip` recorta o trecho, envia a fonte para `demo/sources/<clipSlug>.mp4` (privada, `private, no-store`) e, na mesma execução, gera o pôster a partir do quadro do meio do trecho (JPEG com 1280 de largura) e o envia para `demo/posters/<clipSlug>.jpg` (público, servido pelo cache do Cloudflare em `media.zerocast.dev`). Nenhum dos dois prefixos casa com as regras de expiração do R2 (`demo/runs/` e `m/demo-`).
+O `media:clip` recorta o trecho, envia a fonte para `demo/sources/<clipSlug>.mp4` (com `Cache-Control: private, no-store`, que só impede o cache: o objeto continua acessível pela URL pública, como as fontes da fase 3) e, na mesma execução, gera o pôster a partir do quadro do meio do trecho (JPEG com 1280 de largura) e o envia para `demo/posters/<clipSlug>.jpg` (público, servido pelo cache do Cloudflare em `media.zerocast.dev`). Nenhum dos dois prefixos casa com as regras de expiração do R2 (`demo/runs/` e `m/demo-`).
 
 > **Ordem: os passos abaixo vêm ANTES do merge da branch da fase 4a na `main`.** Depois do merge, a página só aceita run com os clipes novos e mostra os pôsteres deles; sem a fonte e o pôster no R2, o run falha e o pôster aparece quebrado.
 

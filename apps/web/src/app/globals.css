@@ -84,11 +84,24 @@ main {
   list-style: none;
 }
 
+/* Pôster | título, duração e crédito empilhados | botão, sempre alinhado à direita. */
 .clip-list li {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--zc-space-3);
+}
+
+.clip-info {
+  display: grid;
+  gap: var(--zc-space-1);
+}
+
+@media (max-width: 40rem) {
+  .clip-list li {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
 }
 
 .clip-poster {

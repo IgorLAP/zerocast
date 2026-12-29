@@ -271,9 +271,12 @@ export function PipelineDemo() {
                 height={720}
                 loading="lazy"
               />
-              <span>{clip.title}</span>
-              <span className="zc-muted">{clip.durationSeconds} s</span>
-              <ClipCredit clip={clip} />
+              <div className="clip-info">
+                <span>
+                  {clip.title} <span className="zc-muted">· {clip.durationSeconds} s</span>
+                </span>
+                <ClipCredit clip={clip} />
+              </div>
               {status.convertedToday.includes(clip.slug) ? (
                 <button
                   type="button"
