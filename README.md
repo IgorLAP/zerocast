@@ -48,9 +48,9 @@ O master fica em um prefixo próprio (`m/`) para que uma futura trava de acesso 
 A API (`apps/api`, NestJS) roda em AWS Lambda e responde em `https://api.zerocast.dev`, atrás de um CloudFront no plano Free; a Lambda só aceita requisições com o cabeçalho secreto que o CloudFront injeta ([ADR 0006](docs/adr/0006-api-em-lambda-function-url-atras-do-cloudfront.md)). Os dados ficam em PostgreSQL no Neon, acessados com Drizzle ([ADR 0010](docs/adr/0010-drizzle-e-postgres-no-neon.md)).
 
 - **Catálogo:** o site busca `GET /films` no servidor com ISR (`revalidate = 300`), então continua no ar mesmo com a API fora ([ADR 0007](docs/adr/0007-isr-protege-o-site-da-queda-da-api.md)).
-- **Cadastro e login:** e-mail e senha (mínimo de 10 caracteres, argon2id), e-mail de confirmação pelo Resend ([ADR 0011](docs/adr/0011-resend-para-e-mail-transacional.md)); cadastrar de novo um e-mail que já tem conta não troca a senha e manda ao dono um aviso da tentativa, com resposta igual para não revelar quem tem conta e sessão no banco com cookie `HttpOnly` do domínio `.zerocast.dev`, com CSRF por `Origin` e rate limit ([ADR 0009](docs/adr/0009-sessao-no-banco-em-cookie-do-dominio-pai.md)). Quem não confirmou o e-mail pode usar lista e progresso.
+- **Cadastro e login:** e-mail e senha (mínimo de 10 caracteres, argon2id), e-mail de confirmação pelo Resend ([ADR 0011](docs/adr/0011-resend-para-e-mail-transacional.md)); cadastrar de novo um e-mail que já tem conta não troca a senha e manda ao dono um aviso da tentativa, com resposta igual para não revelar quem tem conta e sessão no banco com cookie `HttpOnly` só no host da API (`api.zerocast.dev`), com CSRF por `Origin` e rate limit ([ADR 0009](docs/adr/0009-sessao-no-banco-em-cookie-do-dominio-pai.md) e [ADR 0019](docs/adr/0019-cookie-de-sessao-so-no-host-da-api.md)). Quem não confirmou o e-mail pode usar lista e progresso.
 - **Continuar assistindo e minha lista:** o player salva a posição a cada 15 s, ao pausar e ao sair da página. A retomada é oferecida a partir de 10 s assistidos (ou 5% da duração, em vídeo com menos de 200 s), e a partir de 95% o filme conta como assistido.
-- **Papéis:** `user`, `demo_admin` e `admin`. A escrita do catálogo é só do `admin`; o `demo_admin` recebe 403 na API.
+- **Papéis:** `user`, `demo_admin` e `admin`. A escrita do catálogo é só do `admin`; o `demo_admin` recebe 403 na API. Quem tem e-mail confirmado vira `demo_admin` sozinho na página da conta (modo demonstração do painel admin, abaixo).
 - **Privacidade e exclusão:** `/privacidade` descreve os dados guardados; "Minha conta" permite excluir a conta e tudo ligado a ela.
 - **Infraestrutura como código:** Lambda, CloudFront, ACM, papel de deploy e DNS ficam em `infra/terraform/`, com estado em bucket R2 privado ([ADR 0008](docs/adr/0008-terraform-com-estado-no-r2.md)). O deploy do código da API é feito pelo GitHub Actions com OIDC, sem chave fixa. O passo a passo dos painéis está em [docs/infra/fase-2.md](docs/infra/fase-2.md).
 - **Rumo do produto:** não há upload aberto; o pipeline de conversão é mostrado por uma demonstração para o usuário logado ([ADR 0012](docs/adr/0012-demonstracao-do-pipeline-no-lugar-do-upload-aberto.md)).
@@ -65,6 +65,16 @@ Em `/pipeline`, quem está logado e com e-mail confirmado escolhe um dos 3 clipe
 
 O passo a passo da infraestrutura desta fase está em [docs/infra/fase-3.md](docs/infra/fase-3.md).
 
+## Painel admin
+
+O painel (`apps/admin`, Angular 22, SPA estática sem SSR) fica em `https://admin.zerocast.dev`, num segundo projeto da Vercel Hobby criado pelo Terraform junto com o domínio e o DNS. Mostra o consumo do mês por cota, a trava de custo, a fila de conversões de todas as contas (ao vivo, por polling da API só com a aba visível), o histórico de consumo e o catálogo, com edição dos campos editoriais ([ADR 0018](docs/adr/0018-admin-como-spa-estatica-e-canal-por-polling.md)).
+
+- **Sem login próprio:** sem sessão, o painel manda para o `/entrar` do site, que volta para o admin depois de entrar.
+- **Modo demonstração:** na `/conta`, quem tem e-mail confirmado clica em "Ver painel admin (modo demonstração)" e vira `demo_admin`: vê tudo, com os e-mails das outras contas mascarados pela própria API, e os botões de escrita desabilitados. A API recusa a escrita mesmo com o front adulterado.
+- **Design System compartilhado:** usa as mesmas classes `zc-*` e os mesmos Web Components do site.
+
+O passo a passo da infraestrutura da 4b está em [docs/infra/fase-4.md](docs/infra/fase-4.md#4b-painel-admin-modo-demonstração-e-cookie-só-no-host-da-api).
+
 ## Custo zero
 
 Tudo roda em cotas gratuitas **permanentes**, sem trial que expira. A única despesa é o registro anual do domínio. Na escolha entre serviços, ganha o que **bloqueia** ao atingir o limite em vez de cobrar o excedente. Onde o excedente seria cobrado, há uma contenção no próprio desenho.
@@ -73,7 +83,7 @@ Tudo roda em cotas gratuitas **permanentes**, sem trial que expira. A única des
 |---|---|---|---|
 | Cloudflare R2 | Mídia HLS e estado do Terraform | 10 GB-mês, 1 milhão de operações classe A e 10 milhões de classe B por mês; saída gratuita | Cobraria. Contido pelo cache do Cloudflare na frente (segmentos com cache longo) e pelo WAF que bloqueia hotlink |
 | Cloudflare (DNS, cache, WAF) | Domínio, `media.` e regras de proteção | Plano Free | Sem cobrança |
-| Vercel | Site Next.js | Hobby (uso não comercial) | Sem cobrança: o plano não tem faturamento |
+| Vercel | Site Next.js e painel admin (estático, sem função) | Hobby (uso não comercial) | Sem cobrança: o plano não tem faturamento |
 | AWS Lambda | API NestJS, worker de conversão e guard da trava | *Always free*: 1 milhão de requisições e 400 mil GB-s por mês | Cobraria. Contido pela concorrência reservada (API 5, worker 8, guard 1), pelo teto de requisições do CloudFront Free, pela cota de 20 conversões por dia e pela trava de custo |
 | AWS SQS | Fila de falhas (DLQ) do worker | *Always free*: 1 milhão de requisições por mês | Cobraria. Sem consulta contínua: a fila só recebe as invocações que esgotam as tentativas |
 | AWS EventBridge Scheduler | Execução da guard de hora em hora | 14 milhões de invocações por mês, *always free* | Uso fixo de ~720 por mês |
@@ -106,7 +116,15 @@ Em outro terminal, o site (porta 3000, a que `CORS_ORIGINS` e `APP_BASE_URL` do 
 NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 NEXT_PUBLIC_API_BASE_URL=http://localhost:3333 pnpm nx dev web
 ```
 
-`NEXT_PUBLIC_MEDIA_BASE_URL` é a URL base da mídia e `NEXT_PUBLIC_API_BASE_URL` a da API, ambas sem barra final (veja `apps/web/.env.example`; são as únicas variáveis do site). As variáveis da API estão comentadas em `apps/api/.env.example`. Para ter vídeo local, converta um filme e sirva `tools/media/out` com CORS, por exemplo `pnpm exec http-server tools/media/out -p 4400 --cors`.
+`NEXT_PUBLIC_MEDIA_BASE_URL` é a URL base da mídia e `NEXT_PUBLIC_API_BASE_URL` a da API, ambas sem barra final (veja `apps/web/.env.example`, que lista também o opcional `NEXT_PUBLIC_ADMIN_URL`, a URL do painel admin, com padrão `https://admin.zerocast.dev`). As variáveis da API estão comentadas em `apps/api/.env.example`. Para ter vídeo local, converta um filme e sirva `tools/media/out` com CORS, por exemplo `pnpm exec http-server tools/media/out -p 4400 --cors`.
+
+O painel admin, em outro terminal (porta 4300, que o `CORS_ORIGINS` do `.env.example` da API já aceita):
+
+```bash
+pnpm nx serve admin                            # admin em http://localhost:4300
+```
+
+O admin não lê variáveis de ambiente: as URLs da API, do site e do próprio painel vêm de `apps/admin/src/environments/` (o `serve` usa a configuração `development`: API em `localhost:3333`, site em `localhost:3000`). Para o link da `/conta` e o retorno do login apontarem para o admin local, suba o site com `NEXT_PUBLIC_ADMIN_URL=http://localhost:4300` além das duas variáveis acima. Para entrar no painel, use a conta do `ADMIN_EMAIL` do seed ou ative o modo demonstração na `/conta` com uma conta confirmada.
 
 O `nx dev web` constrói o `packages/design-system` antes de subir e consome o `dist` dos Web Components: mudança nos elementos em Lit não tem HMR, rode `pnpm nx build design-system` e recarregue a página (o CSS do Design System vem do código-fonte e atualiza na hora).
 
@@ -148,10 +166,12 @@ Os projetos ficam em `apps/`, `packages/` e `tools/`; o escopo dos pacotes é `@
 - [0015 Worker grava direto no Postgres](docs/adr/0015-worker-grava-direto-no-postgres.md)
 - [0016 Trava mínima de custo](docs/adr/0016-trava-minima-de-custo.md)
 - [0017 Design System híbrido: classes CSS e Web Components em Lit](docs/adr/0017-design-system-hibrido.md)
+- [0018 Admin como SPA estática e canal Next → admin por polling](docs/adr/0018-admin-como-spa-estatica-e-canal-por-polling.md)
+- [0019 Cookie de sessão só no host da API](docs/adr/0019-cookie-de-sessao-so-no-host-da-api.md)
 
 ## Design System
 
-Tokens e primitivos em CSS, Web Components em Lit, consumidos por React e, na 4b, Angular. A decisão está no ADR 0017, na lista acima.
+Tokens e primitivos em CSS, Web Components em Lit, consumidos pelo site (React) e pelo painel admin (Angular). A decisão está no ADR 0017, na lista acima.
 
 ## Créditos
 

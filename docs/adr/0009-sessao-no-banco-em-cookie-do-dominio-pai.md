@@ -1,6 +1,6 @@
 # 0009. Sessão no banco com cookie do domínio pai
 
-Status: aceita (fase 2)
+Status: aceita (fase 2); parcialmente substituído por [0019](0019-cookie-de-sessao-so-no-host-da-api.md) (fase 4): o `zc_session` passou a ser criado sem `Domain`, só no host da API; o `zc_logged` continua no domínio pai.
 
 ## Contexto
 

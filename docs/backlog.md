@@ -26,3 +26,7 @@ Origem de todos: revisão final da fase 4a (2026-12-29).
 - Reenvio da confirmação: o delete do token novo não tem `try/catch` (um 500 ali mascara o 502); o rate limit é consumido mesmo quando o envio falha (decisão consciente).
 - As fontes dos clipes (`demo/sources/*.mp4`) abrem pela URL pública de `media.zerocast.dev` (desde a fase 3): só o worker precisa lê-las, pelo token do R2. Bloquear o prefixo com uma regra da Cloudflare (WAF ou regra de cache/redirecionamento) no Terraform. Risco baixo: trechos de 20 s de filmes CC BY. Visto em 2026-12-29.
 - Higiene de teste da 4a: a remoção do listener de `visibilitychange` não tem teste; `visibility` não é reiniciado no `beforeEach`; há um cast em `run-history.spec`; o teste de slugs únicos é tautológico.
+
+## Adiados da fase 4b
+
+- Cookie de sessão com o prefixo `__Host-` (`__Host-zc_session`): o navegador só aceita esse nome sem `Domain` e com `Path=/`, o que fecha o cookie tossing aceito como risco no [ADR 0019](adr/0019-cookie-de-sessao-so-no-host-da-api.md) (um subdomínio de `zerocast.dev` plantando um `zc_session` com `Path` mais longo, que a renovação fixaria). Exige outra transição de nome (aceitar os dois por um tempo). Origem: revisão da Task 3 da 4b (2026-12-29).
