@@ -3,7 +3,7 @@
   "name": "web-e2e",
   "projectType": "application",
   "sourceRoot": "apps/web-e2e/src",
-  "implicitDependencies": ["web"],
+  "implicitDependencies": ["web", "admin"],
   "tags": [],
   "targets": {
     "lint": {
@@ -34,17 +34,19 @@
           "API_PORT": "3333",
           "MAILER": "file",
           "MAIL_OUTBOX_FILE": "../web-e2e/tmp/outbox.jsonl",
-          "CORS_ORIGINS": "http://localhost:3100",
+          "CORS_ORIGINS": "http://localhost:3100,http://localhost:4300",
           "APP_BASE_URL": "http://localhost:3100",
           "COOKIE_SECURE": "false",
           "WORKER_INVOKER": "fake",
-          "FAKE_WORKER_AUTOCOMPLETE": "true"
+          "FAKE_WORKER_AUTOCOMPLETE": "true",
+          "NEXT_PUBLIC_ADMIN_URL": "http://localhost:4300"
         },
         "commands": [
           "node scripts/prepare.mjs",
           "pnpm nx run api:db:migrate",
           "pnpm nx run api:db:seed",
-          "start-server-and-test \"http-server fixtures/media -p 4400 --cors -c-1 -s\" http://localhost:4400/m/big-buck-bunny/master.m3u8 \"pnpm nx run api:serve\" http://localhost:3333/health \"pnpm --dir ../web exec next build && start-server-and-test \\\"pnpm --dir ../web exec next start -p 3100\\\" http://localhost:3100 \\\"cypress run\\\"\""
+          "pnpm nx run admin:build:e2e",
+          "start-server-and-test \"http-server fixtures/media -p 4400 --cors -c-1 -s\" http://localhost:4400/m/big-buck-bunny/master.m3u8 \"pnpm nx run api:serve\" http://localhost:3333/health \"pnpm --dir ../web exec next build && start-server-and-test \\\"pnpm --dir ../web exec next start -p 3100\\\" http://localhost:3100 \\\"http-server ../admin/dist/browser -p 4300 -c-1 -s -P http://localhost:4300?\\\" http://localhost:4300 \\\"cypress run\\\"\""
         ]
       }
     }
