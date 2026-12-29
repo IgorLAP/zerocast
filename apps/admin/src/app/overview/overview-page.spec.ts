@@ -107,6 +107,8 @@ describe('OverviewPage', () => {
     vi.clearAllMocks();
     get = vi.fn();
     post = vi.fn();
+    // No jsdom o `<zc-confirm>` nunca é definido: por padrão, finge que já foi.
+    vi.spyOn(customElements, 'whenDefined').mockResolvedValue(HTMLElement);
   });
 
   afterEach(() => {
@@ -264,6 +266,30 @@ describe('OverviewPage', () => {
     expect(get).toHaveBeenCalledTimes(2);
     expect(screen.getByText('Desligada')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Liberar trava' })).toBeNull();
+  });
+
+  it('admin: clique antes de o <zc-confirm> ser definido espera a definição para abrir', async () => {
+    let define!: () => void;
+    vi.mocked(customElements.whenDefined).mockReturnValue(
+      new Promise((resolve) => (define = () => resolve(HTMLElement))),
+    );
+    get.mockResolvedValue(overview({ lock: locked }));
+    post.mockResolvedValue(undefined);
+    const fixture = await render('admin');
+
+    // Ainda sem `open`: antes, o clique lançava "open is not a function" fora do try.
+    screen.getByRole('button', { name: 'Liberar trava' }).click();
+    await fixture.whenStable();
+    expect(customElements.whenDefined).toHaveBeenCalledWith('zc-confirm');
+    expect(post).not.toHaveBeenCalled();
+
+    const confirm = answerConfirm(true);
+    define();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(confirm.open).toHaveBeenCalled();
+    expect(post).toHaveBeenCalledWith('/admin/cost-lock/release');
   });
 
   it('admin: erro ao liberar vira toast com a mensagem da API', async () => {

@@ -104,8 +104,12 @@ export class OverviewPage implements OnInit {
   }
 
   protected async release(): Promise<void> {
-    const confirmed = await this.confirm()?.nativeElement.open();
-    if (!confirmed) return;
+    const element = this.confirm()?.nativeElement;
+    if (!element) return;
+    // O módulo dos Web Components chega por `import()`: sem isso, um clique logo depois do
+    // carregamento acharia `open` indefinido.
+    await customElements.whenDefined('zc-confirm');
+    if (!(await element.open())) return;
     try {
       await this.api.post<void>('/admin/cost-lock/release');
       // Recarrega sem spinner: os dados atuais ficam na tela até a resposta.
