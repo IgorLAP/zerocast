@@ -14,6 +14,7 @@ import type { AdminOverview } from '@zerocast/contracts';
 // Só o tipo: o módulo dos Web Components é carregado por `import()` no main.ts.
 import type { ZcConfirm } from '@zerocast/design-system/elements';
 import { ApiClient, errorMessage } from '../core/api';
+import { AuthFailureHandler } from '../core/auth-failure';
 import { livePoll } from '../core/live-poll';
 import { toastError } from '../core/toast';
 import {
@@ -35,6 +36,7 @@ import { WriteButton } from '../shared/write-button';
 })
 export class OverviewPage implements OnInit {
   private readonly api = inject(ApiClient);
+  private readonly authFailure = inject(AuthFailureHandler);
   private readonly destroyRef = inject(DestroyRef);
   private poll: { stop(): void } | undefined;
   private readonly confirm = viewChild<ElementRef<ZcConfirm>>('confirm');
@@ -89,6 +91,11 @@ export class OverviewPage implements OnInit {
       this.loadError.set(null);
       return overview.runs.active > 0;
     } catch (error) {
+      // Sessão perdida (401) ou sem acesso ao painel (403): sai do ciclo e da tela.
+      if (this.authFailure.handle(error)) {
+        this.poll?.stop();
+        return false;
+      }
       this.loadError.set(errorMessage(error));
       throw error;
     } finally {

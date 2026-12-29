@@ -23,6 +23,11 @@ export class SessionService {
   readonly isDemo = computed(() => this.current()?.role === 'demo_admin');
   readonly loadFailure = signal<LoadFailure | null>(null);
 
+  /** Esquece a sessão em cache: o próximo guard busca `GET /me` de novo. */
+  clear(): void {
+    this.current.set(null);
+  }
+
   /** `null` sem sessão (401); outros erros sobem. */
   async load(): Promise<Me | null> {
     try {

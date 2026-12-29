@@ -1,10 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { screen, within } from '@testing-library/dom';
 import type { AdminRunView, PipelineRenditionView } from '@zerocast/contracts';
 import { ApiClient, ApiError } from '../core/api';
+import { loginUrl } from '../core/auth-failure';
 import { ACTIVE_INTERVAL_MS, IDLE_INTERVAL_MS } from '../core/live-poll';
+import { leaveTo } from '../core/navigation';
 import { RunXrayPage } from './run-xray-page';
+
+// jsdom não deixa trocar window.location: a saída para o login passa por leaveTo.
+vi.mock('../core/navigation', () => ({ leaveTo: vi.fn() }));
 
 const NAMES = ['360p', '480p', '720p', '1080p'] as const;
 
@@ -101,6 +106,7 @@ describe('RunXrayPage', () => {
   }
 
   beforeEach(() => {
+    vi.clearAllMocks();
     get = vi.fn();
   });
 
@@ -270,5 +276,41 @@ describe('RunXrayPage', () => {
     expect(get).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Estado: Pronto')).toBeTruthy();
+  });
+  describe('sessão perdida no meio do ciclo', () => {
+    it('401: para de buscar e sai para o login com o deep link', async () => {
+      vi.useFakeTimers();
+      get
+        .mockResolvedValueOnce(processing())
+        .mockRejectedValue(new ApiError(401, 'unauthenticated', 'Entre.'));
+      const fixture = await render();
+      await vi.advanceTimersByTimeAsync(ACTIVE_INTERVAL_MS);
+      fixture.detectChanges();
+
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(leaveTo).toHaveBeenCalledWith(loginUrl('/'));
+      expect(screen.queryByRole('alert')).toBeNull();
+      await vi.advanceTimersByTimeAsync(IDLE_INTERVAL_MS * 2);
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it('403 (saiu do modo demonstração): para de buscar e vai para /ativar, sem o aviso de erro', async () => {
+      vi.useFakeTimers();
+      get
+        .mockResolvedValueOnce(processing())
+        .mockRejectedValue(
+          new ApiError(403, 'forbidden', 'Ação disponível apenas para o administrador.'),
+        );
+      const fixture = await render();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      await vi.advanceTimersByTimeAsync(ACTIVE_INTERVAL_MS);
+      fixture.detectChanges();
+
+      expect(navigate).toHaveBeenCalledWith('/ativar');
+      expect(leaveTo).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      await vi.advanceTimersByTimeAsync(IDLE_INTERVAL_MS * 2);
+      expect(get).toHaveBeenCalledTimes(2);
+    });
   });
 });

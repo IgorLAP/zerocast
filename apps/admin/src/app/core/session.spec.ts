@@ -29,6 +29,16 @@ describe('SessionService', () => {
     expect(session.me()).toEqual(me('admin'));
   });
 
+  it('clear() esquece a sessão em cache', async () => {
+    get.mockResolvedValue(me('admin'));
+    await session.load();
+
+    session.clear();
+
+    expect(session.me()).toBeNull();
+    expect(session.canWrite()).toBe(false);
+  });
+
   it('401 vira null, sem lançar', async () => {
     get.mockRejectedValue(new ApiError(401, 'unauthenticated', 'Entre.'));
 

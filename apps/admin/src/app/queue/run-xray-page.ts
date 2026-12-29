@@ -10,6 +10,7 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { AdminRunView } from '@zerocast/contracts';
 import { ApiClient, ApiError, errorMessage } from '../core/api';
+import { AuthFailureHandler } from '../core/auth-failure';
 import { livePoll } from '../core/live-poll';
 import {
   clipTitle,
@@ -40,6 +41,7 @@ export const NOT_FOUND_MESSAGE = 'Conversão não encontrada.';
 })
 export class RunXrayPage implements OnInit {
   private readonly api = inject(ApiClient);
+  private readonly authFailure = inject(AuthFailureHandler);
   private readonly destroyRef = inject(DestroyRef);
   private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   private poll: { stop(): void } | undefined;
@@ -105,6 +107,11 @@ export class RunXrayPage implements OnInit {
       if (!active) this.poll?.stop();
       return active;
     } catch (error) {
+      // Sessão perdida (401) ou sem acesso ao painel (403): sai do ciclo e da tela.
+      if (this.authFailure.handle(error)) {
+        this.poll?.stop();
+        return false;
+      }
       if (error instanceof ApiError && error.status === 404) {
         this.notFound.set(true);
         this.poll?.stop();

@@ -9,6 +9,7 @@ import {
 import { RouterLink } from '@angular/router';
 import type { AdminRunList, AdminRunView } from '@zerocast/contracts';
 import { ApiClient, errorMessage } from '../core/api';
+import { AuthFailureHandler } from '../core/auth-failure';
 import { livePoll } from '../core/live-poll';
 import { formatDateTime } from '../shared/format';
 import { clipTitle, doneCount, EMPTY, isActiveRun, runLabel } from './run-format';
@@ -23,6 +24,7 @@ import { clipTitle, doneCount, EMPTY, isActiveRun, runLabel } from './run-format
 })
 export class QueuePage implements OnInit {
   private readonly api = inject(ApiClient);
+  private readonly authFailure = inject(AuthFailureHandler);
   private readonly destroyRef = inject(DestroyRef);
   private poll: { stop(): void } | undefined;
 
@@ -61,6 +63,11 @@ export class QueuePage implements OnInit {
       this.loadError.set(null);
       return runs.some(isActiveRun);
     } catch (error) {
+      // Sessão perdida (401) ou sem acesso ao painel (403): sai do ciclo e da tela.
+      if (this.authFailure.handle(error)) {
+        this.poll?.stop();
+        return false;
+      }
       this.loadError.set(errorMessage(error));
       throw error;
     } finally {
