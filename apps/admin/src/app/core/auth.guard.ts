@@ -1,24 +1,21 @@
 import { inject } from '@angular/core';
 import { type CanActivateFn, Router } from '@angular/router';
 import type { Me } from '@zerocast/contracts';
-import { environment } from '../../environments/environment';
 import { errorMessage } from './api';
+import { loginUrl } from './auth-failure';
 import { leaveTo } from './navigation';
 import { SessionService } from './session';
 
 /**
  * Sessão atual, buscando `GET /me` só na primeira vez. Sem sessão, sai para o login do site
- * (que volta para o admin) e devolve `null`. Falha de rede ou da API também nega e fica em
+ * (que volta para `url` no admin) e devolve `null`. Falha de rede ou da API também nega e fica em
  * `session.loadFailure`, para a raiz mostrar a mensagem com "Tentar novamente" (`url`).
  */
 async function requireSession(session: SessionService, url: string): Promise<Me | null> {
   try {
     const me = session.me() ?? (await session.load());
     session.loadFailure.set(null);
-    if (!me) {
-      const next = encodeURIComponent(environment.adminUrl);
-      leaveTo(`${environment.webUrl}/entrar?next=${next}`);
-    }
+    if (!me) leaveTo(loginUrl(url));
     return me;
   } catch (error) {
     session.loadFailure.set({ message: errorMessage(error), url });

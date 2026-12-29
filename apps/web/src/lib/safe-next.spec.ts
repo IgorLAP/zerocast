@@ -15,6 +15,7 @@ describe('safeNext', () => {
     'https://admin.zerocast.dev',
     'https://admin.zerocast.dev/',
     'https://admin.zerocast.dev/fila',
+    'https://admin.zerocast.dev/fila/abc-123?x=1',
     'https://admin.zerocast.dev?x=1',
     'https://admin.zerocast.dev#topo',
   ])('aceita o admin %s', (input) => {

@@ -15,7 +15,8 @@ import { SessionService } from './session';
 // jsdom não deixa trocar window.location: a saída para o login passa por leaveTo.
 vi.mock('./navigation', () => ({ leaveTo: vi.fn() }));
 
-const LOGIN_URL = 'https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev';
+// O `next` leva o deep link negado (`adminUrl + state.url`), para o login voltar a ele.
+const LOGIN_URL = 'https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev%2Fconsumo';
 
 const me = (role: Me['role']): Me => ({
   id: 'u1',
@@ -24,9 +25,9 @@ const me = (role: Me['role']): Me => ({
   emailConfirmed: true,
 });
 
-function run(guard: CanActivateFn) {
+function run(guard: CanActivateFn, url = '/consumo') {
   return TestBed.runInInjectionContext(() =>
-    guard({} as ActivatedRouteSnapshot, { url: '/consumo' } as RouterStateSnapshot),
+    guard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot),
   );
 }
 
@@ -46,6 +47,16 @@ describe('guards de sessão', () => {
       await expect(run(authGuard)).resolves.toBe(false);
 
       expect(leaveTo).toHaveBeenCalledWith(LOGIN_URL);
+    });
+
+    it('o next do login guarda o deep link com id e query', async () => {
+      get.mockRejectedValue(new ApiError(401, 'unauthenticated', 'Entre.'));
+
+      await run(authGuard, '/fila/abc-123?x=1');
+
+      expect(leaveTo).toHaveBeenCalledWith(
+        `https://zerocast.dev/entrar?next=${encodeURIComponent('https://admin.zerocast.dev/fila/abc-123?x=1')}`,
+      );
     });
 
     it('papel user vai para /ativar', async () => {
