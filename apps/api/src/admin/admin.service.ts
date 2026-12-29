@@ -12,7 +12,12 @@ import { costLock, pipelineRuns, usageSnapshots, users } from '@zerocast/db';
 import { asc, count, desc, eq, gte, inArray, type SQL } from 'drizzle-orm';
 import type { SessionUser } from '../auth/sessions.service.js';
 import { DB, type Database } from '../db/db.module.js';
-import { CURRENT_WINDOW_MS, runNotFound, runViews } from '../pipeline/pipeline.service.js';
+import {
+  CURRENT_WINDOW_MS,
+  PipelineService,
+  runNotFound,
+  runViews,
+} from '../pipeline/pipeline.service.js';
 import { maskEmail } from './mask-email.js';
 
 type Snapshot = typeof usageSnapshots.$inferSelect;
@@ -36,7 +41,10 @@ function percentOf(value: number, limit: number): number {
 /** Leitura do estado da guard de custo e da fila para o painel admin. */
 @Injectable()
 export class AdminService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly pipeline: PipelineService,
+  ) {}
 
   async overview(): Promise<AdminOverview> {
     const now = new Date();
@@ -125,6 +133,10 @@ export class AdminService {
     where: SQL,
     limit: number,
   ): Promise<AdminRunView[]> {
+    // Mesma varredura do GET do dono: manutenção do sistema (vence o que já passou do prazo e
+    // aciona a montagem), não escrita a pedido de quem lê, então vale também para `demo_admin`.
+    // Sem ela, um run travado ficaria `processing` (e o polling da aba Fila ativo) por até 24 h.
+    await this.pipeline.sweepStale();
     const rows = await this.db
       .select({ run: pipelineRuns, email: users.email })
       .from(pipelineRuns)

@@ -7,11 +7,13 @@ import type {
   Role,
 } from '@zerocast/contracts';
 import { costLock, pipelineRenditions, pipelineRuns, usageSnapshots, users } from '@zerocast/db';
+import { LADDER } from '@zerocast/hls';
 import request from 'supertest';
 import { resetDb } from '../../test/setup-db.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
+import { type FakeWorkerInvoker, WORKER_INVOKER } from '../pipeline/worker-invoker.js';
 import { testEnv } from '../testing/test-env.js';
 
 const ORIGIN = 'http://localhost:3000';
@@ -275,16 +277,14 @@ describe('painel admin: visão geral e consumo', () => {
 
     it('run de 25 h atrás fica de fora', async () => {
       const ana = await createUser('ana@x.co');
-      await db
-        .insert(pipelineRuns)
-        .values([
-          {
-            userId: ana,
-            clipSlug: 'velho',
-            status: 'ready',
-            createdAt: new Date(Date.now() - 25 * HOUR),
-          },
-        ]);
+      await db.insert(pipelineRuns).values([
+        {
+          userId: ana,
+          clipSlug: 'velho',
+          status: 'ready',
+          createdAt: new Date(Date.now() - 25 * HOUR),
+        },
+      ]);
 
       const res = await get('/admin/runs', await cookieFor('admin'));
       expect(res.body).toEqual<AdminRunList>({ runs: [] });
@@ -319,6 +319,44 @@ describe('painel admin: visão geral e consumo', () => {
       const res = await get(`/admin/runs/${otherRunId}`, await cookieFor('user'));
       expect(res.status).toBe(403);
     });
+
+    async function seedStaleRun(): Promise<string> {
+      const ana = await createUser('ana@x.co');
+      const [run] = await db
+        .insert(pipelineRuns)
+        .values({
+          userId: ana,
+          clipSlug: 'travado',
+          status: 'processing',
+          createdAt: new Date(Date.now() - 16 * 60_000),
+        })
+        .returning({ id: pipelineRuns.id });
+      await db
+        .insert(pipelineRenditions)
+        .values(LADDER.map((r) => ({ runId: run!.id, name: r.name })));
+      return run!.id;
+    }
+
+    it.each([
+      ['/admin/runs', () => '/admin/runs'],
+      ['/admin/runs/:id', (id: string) => `/admin/runs/${id}`],
+    ])(
+      '%s aplica o timeout: rendition vencida sai failed e a montagem é acionada',
+      async (_, path) => {
+        const runId = await seedStaleRun();
+        const worker = app.get<FakeWorkerInvoker>(WORKER_INVOKER, { strict: false });
+
+        const res = await get(path(runId), await cookieFor('demo_admin'));
+        expect(res.status).toBe(200);
+        const view = (res.body as AdminRunList).runs?.[0] ?? (res.body as AdminRunView);
+        expect(view.id).toBe(runId);
+        expect(view.renditions).toHaveLength(LADDER.length);
+        for (const r of view.renditions) {
+          expect(r).toMatchObject({ status: 'failed', error: 'tempo esgotado' });
+        }
+        expect(worker.calls).toContainEqual({ action: 'assemble', runId });
+      },
+    );
 
     it.each([
       ['inexistente', '00000000-0000-4000-8000-000000000000'],

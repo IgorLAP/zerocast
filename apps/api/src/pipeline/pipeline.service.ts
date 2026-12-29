@@ -214,8 +214,11 @@ export class PipelineService {
     return view!;
   }
 
-  /** Vence as renditions paradas e aciona a montagem dos runs cuja junção fechou. */
-  private async sweepStale(): Promise<void> {
+  /**
+   * Vence as renditions paradas e aciona a montagem dos runs cuja junção fechou. É manutenção do
+   * sistema, não ação de quem lê: roda nas leituras do dono e nas do admin (`demo_admin` incluso).
+   */
+  async sweepStale(): Promise<void> {
     const toAssemble = await markStaleRenditions(this.db, new Date(), this.env.workerTimeoutS);
     await Promise.all(
       toAssemble.map((runId) =>
