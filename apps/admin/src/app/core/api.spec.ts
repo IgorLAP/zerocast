@@ -34,6 +34,18 @@ describe('ApiClient', () => {
     expect(init.body).toBeUndefined();
   });
 
+  it('GET repassa o modo de cache pedido e, sem pedido, deixa o padrão do navegador', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, []));
+
+    await api.get('/films', { cache: 'no-cache' });
+    await api.get('/me');
+
+    const [, withCache] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(withCache.cache).toBe('no-cache');
+    const [, plain] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(plain.cache).toBeUndefined();
+  });
+
   it('POST e PATCH mandam o corpo em JSON', async () => {
     fetchMock.mockImplementation(async () => jsonResponse(200, { ok: true }));
 

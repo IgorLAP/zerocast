@@ -29,8 +29,12 @@ async function toError(response: Response): Promise<ApiError> {
 /** Cliente da API com o cookie de sessão (`credentials: 'include'`) e JSON nos dois sentidos. */
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
-  get<T>(path: string): Promise<T> {
-    return this.request<T>('GET', path);
+  /**
+   * `cache: 'no-cache'` revalida com a API: necessário em rota pública com `Cache-Control`
+   * (ex.: `GET /films`, 60 s), para o admin ver na hora o que acabou de salvar.
+   */
+  get<T>(path: string, options: { cache?: RequestCache } = {}): Promise<T> {
+    return this.request<T>('GET', path, undefined, options.cache);
   }
 
   post<T>(path: string, body?: unknown): Promise<T> {
@@ -41,7 +45,12 @@ export class ApiClient {
     return this.request<T>('PATCH', path, body);
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    cache?: RequestCache,
+  ): Promise<T> {
     const headers = new Headers({ Accept: 'application/json' });
     if (body !== undefined) headers.set('Content-Type', 'application/json');
 
@@ -52,6 +61,7 @@ export class ApiClient {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         credentials: 'include',
+        ...(cache ? { cache } : {}),
       });
     } catch {
       throw new ApiError(0, 'unknown', NETWORK_ERROR_MESSAGE);
