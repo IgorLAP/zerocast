@@ -183,6 +183,8 @@ Depois do `apply`:
 2. Criar o projeto pela API não dispara deploy. Em **zerocast-admin → Deployments**, crie o primeiro deploy a partir da `main` (**Create Deployment**, branch `main`); daí em diante, cada push na `main` publica sozinho. O build deve terminar com `pnpm nx build admin` e a saída em `apps/admin/dist/browser`.
 3. Limpe a sessão: `Remove-Item Env:VERCEL_API_TOKEN, Env:CLOUDFLARE_API_TOKEN, Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:TF_VAR_origin_secret` (ou feche o terminal). Se não for mais usar o token da Vercel, revogue-o na mesma página em que o criou.
 
+**Se falhar:** se o CNAME recomendado vier vazio no primeiro `apply` (o registro `admin` sem conteúdo, ou o `apply` acusando valor vazio), rode `terraform plan "-out=fase-4b.tfplan"` e `terraform apply fase-4b.tfplan` de novo, já com o domínio no projeto; se o domínio pedir verificação por TXT, siga o que o painel da Vercel indicar em **zerocast-admin → Settings → Domains**.
+
 ### Passo 4. Conferir `https://admin.zerocast.dev`
 
 1. Cabeçalhos:
@@ -202,14 +204,14 @@ curl.exe -s -o NUL -D - -X OPTIONS https://api.zerocast.dev/me -H "Origin: https
 
    Esperado: `access-control-allow-origin: https://admin.zerocast.dev` e `access-control-allow-credentials: true`.
 
-3. Login pelo Next: numa janela anônima, abra `https://admin.zerocast.dev`. Sem sessão, ele redireciona para `https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev`; depois de entrar, volta para o admin.
+3. Login pelo Next: numa janela anônima, abra `https://admin.zerocast.dev`. Sem sessão, ele redireciona para `https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev%2F`; depois de entrar, volta para o admin. Um link direto (ex.: `https://admin.zerocast.dev/fila`) leva o caminho no `next` e volta para a mesma tela.
 4. Modo demonstração: com uma conta de papel `user` e e-mail confirmado, o admin mostra a tela que explica como ativar, com link para a `/conta`. Na `/conta`, clique em **Ver painel admin (modo demonstração)** e depois em **Abrir o painel admin**. Esperado: a faixa "Modo demonstração: você vê tudo, mas não pode alterar nada.", o consumo do mês e a trava na Visão geral, e o botão **Salvar** do Catálogo (e o **Liberar trava**, que só aparece com a trava ligada) desabilitado com a dica "Ação disponível apenas para o administrador. Este é um modo demonstração.".
 5. Ao vivo: em outra aba, dispare uma conversão em `https://zerocast.dev/pipeline` e veja o run aparecer (em até 30 s) e avançar na aba **Fila** do admin. Na fila, o e-mail das outras contas aparece mascarado (`r*****@gmail.com`) e o próprio, inteiro.
 6. Com a conta do `admin` (`ADMIN_EMAIL`), os botões de escrita ficam habilitados. Ao editar um título no **Catálogo**, o site público leva até ~5 min para mostrar o título novo, pelo `revalidate = 300` do ISR (ADR 0007); a API já responde o valor novo na hora.
 
 ### Passo 5. `zc_session` só em `api.zerocast.dev`
 
-Depois de um login novo (saia e entre de novo, para a API regravar os cookies). O painel **Application → Cookies** do DevTools só lista os cookies da origem da aba aberta, então confira cada host na própria aba:
+O painel **Application → Cookies** do DevTools só lista os cookies da origem da aba aberta, então cada host é conferido na própria aba. Depois de um login novo (saia e entre de novo, para a API regravar os cookies), confira:
 
 1. **API:** abra `https://api.zerocast.dev/me` numa aba nova, abra o DevTools e veja **Application → Cookies → `https://api.zerocast.dev`**: `zc_session` com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure`, `SameSite=Lax`. Outra forma, sem sair do site: em `https://zerocast.dev`, **Network** → requisição `/me` → aba **Cookies**, que mostra o `zc_session` enviado e o seu Domain.
 2. **Site e admin:** com o DevTools aberto na aba de `https://zerocast.dev` e depois na de `https://admin.zerocast.dev`, **Application → Cookies** de cada origem **não** deve listar `zc_session`.
@@ -219,9 +221,10 @@ Se ainda aparecer um `zc_session` com Domain `.zerocast.dev`, ele é o antigo: a
 
 ### Custo do polling (spec §5.4)
 
-O admin é estático (sem função da Vercel); o custo cai nas requisições da Lambda da API e do CloudFront Free, ambos com 1 milhão por mês. Com a aba visível, a Fila e a Visão geral (bloco "Fila agora", que consulta `/admin/overview` no mesmo ciclo) buscam a cada 1,5 s enquanto há run ativo (40 requisições por minuto) e a cada 30 s sem run ativo (2 por minuto). O raio-x de um run busca a cada 1,5 s enquanto o run está ativo e encerra o ciclo quando ele termina ou não existe (404); só um erro de rede o reagenda em 30 s. Com a aba oculta, nada é buscado.
+O admin é estático (sem função da Vercel); o custo cai nas requisições da Lambda da API e do CloudFront Free, ambos com 1 milhão por mês. Com a aba visível, a Fila e a Visão geral (bloco "Fila agora", que consulta `/admin/overview` no mesmo ciclo) buscam a cada 1,5 s enquanto há run ativo (40 requisições por minuto) e a cada 30 s sem run ativo (2 por minuto). O raio-x de um run busca a cada 1,5 s enquanto o run está ativo e encerra o ciclo quando ele termina ou não existe (404); qualquer outro erro (rede, 5xx) o reagenda em 30 s. Nas três telas, 401 e 403 encerram o ciclo: 401 leva ao login do site, que volta para a mesma tela, e 403 (ex.: a pessoa saiu do modo demonstração na `/conta`) leva a `/ativar`, que busca a sessão de novo. Com a aba oculta, nada é buscado.
 
 - **Pior caso com run ativo:** 20 runs por dia (a cota diária) × ~3 min ativos × 40 req/min ≈ 2.400 req/dia ≈ 72 mil por mês, por aba do admin aberta acompanhando cada run.
+- **Pior caso de um run travado:** um run que falha por tempo fica ativo até 15 min em `queued` (~600 req); uma montagem caída, até a guard horária, cerca de 75 min (~3.000 req). Mesmo com um run assim por dia, são ~90 mil por mês a mais por aba aberta acompanhando.
 - **Ocioso:** 2 req/min por aba aberta e visível sem run ativo, ou ~2.880 por dia (~86 mil por mês) se ficasse aberta e visível o mês inteiro.
 - Somados, e mesmo com algumas abas, ficam bem abaixo de 1 milhão por mês. O raio-x da `/pipeline` do Next, que existe desde a fase 3, faz o mesmo ciclo de 1,5 s para quem disparou o run.
 
