@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { CLIP_SECONDS, getDemoClip } from '@zerocast/catalog';
 import { headersFor } from '@zerocast/hls';
-import { buildClipArgs, buildPosterArgs } from './clip-args.js';
+import { buildClipArgs, buildClipPosterArgs } from './clip-args.js';
 import { createR2Client } from './r2-client.js';
 
 const ENV_FILE = resolve(import.meta.dirname, '..', '.env.local');
@@ -72,7 +72,7 @@ async function main(): Promise<void> {
         '-hide_banner',
         '-loglevel',
         'error',
-        ...buildPosterArgs(source, start, duration, posterFile),
+        ...buildClipPosterArgs(source, start, duration, posterFile),
       ],
       { stdio: 'inherit' },
     );

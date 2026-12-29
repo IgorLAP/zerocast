@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildClipArgs, buildPosterArgs } from './clip-args.js';
+import { buildClipArgs, buildClipPosterArgs } from './clip-args.js';
 
 describe('buildClipArgs', () => {
   const args = buildClipArgs('filme.mkv', 'saida.mp4', 120, 30);
@@ -31,8 +31,8 @@ describe('buildClipArgs', () => {
   });
 });
 
-describe('buildPosterArgs', () => {
-  const args = buildPosterArgs('in.mp4', 30, 20, 'out.jpg');
+describe('buildClipPosterArgs', () => {
+  const args = buildClipPosterArgs('in.mp4', 30, 20, 'out.jpg');
 
   it('busca o quadro do meio do trecho antes de -i', () => {
     expect(args.join(' ')).toContain('-ss 40');
