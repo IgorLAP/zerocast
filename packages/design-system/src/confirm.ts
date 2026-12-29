@@ -10,7 +10,8 @@ let nextId = 0;
  *
  * O foco inicial vai para o cancelar (ação destrutiva nunca é o padrão) e, ao fechar, volta
  * para o elemento que tinha foco antes de `open()`. Chamar `open()` com o diálogo aberto
- * devolve a mesma promise. Light DOM, para herdar as classes `zc-*` da página.
+ * devolve a mesma promise. Fechar por outro caminho (`dialog.close()`, tirar o elemento do DOM)
+ * resolve `false`. Light DOM, para herdar as classes `zc-*` da página.
  */
 export class ZcConfirm extends LitElement {
   static override properties = {
@@ -47,16 +48,27 @@ export class ZcConfirm extends LitElement {
     if (this.#pending) return this.#pending;
     const active = document.activeElement;
     this.#returnFocus = active instanceof HTMLElement ? active : undefined;
-    this.#pending = new Promise<boolean>((resolve) => {
+    const pending = new Promise<boolean>((resolve) => {
       this.#resolve = resolve;
     });
-    this.#dialog.showModal();
-    this.querySelector<HTMLButtonElement>('.zc-button--secondary')?.focus();
-    return this.#pending;
+    this.#pending = pending;
+    // Chamado logo depois do `append`, o `<dialog>` ainda não foi renderizado.
+    void this.updateComplete.then(() => {
+      // Fechado (ou tirado do DOM) antes do render: não abre.
+      if (this.#pending !== pending) return;
+      this.#dialog?.showModal();
+      this.querySelector<HTMLButtonElement>('.zc-button--secondary')?.focus();
+    });
+    return pending;
   }
 
-  get #dialog(): HTMLDialogElement {
-    return this.querySelector('dialog') as HTMLDialogElement;
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#finish(false);
+  }
+
+  get #dialog(): HTMLDialogElement | null {
+    return this.querySelector('dialog');
   }
 
   #finish(confirmed: boolean): void {
@@ -64,7 +76,7 @@ export class ZcConfirm extends LitElement {
     const resolve = this.#resolve;
     this.#resolve = undefined;
     this.#pending = undefined;
-    this.#dialog.close();
+    this.#dialog?.close();
     this.#returnFocus?.focus();
     this.#returnFocus = undefined;
     resolve(confirmed);
@@ -76,11 +88,21 @@ export class ZcConfirm extends LitElement {
     this.#finish(false);
   };
 
+  /**
+   * Fechado por outro caminho (`dialog.close()` de fora, `requestClose()`, `form method=dialog`).
+   * O evento `close` chega numa tarefa depois do fechamento: se o diálogo já foi reaberto, é
+   * resto do fechamento anterior e é ignorado.
+   */
+  #onClose = (): void => {
+    if (!this.#dialog?.open) this.#finish(false);
+  };
+
   protected override render() {
     return html`<dialog
       class="zc-confirm"
       aria-labelledby=${this.#headingId}
       @cancel=${this.#onCancel}
+      @close=${this.#onClose}
     >
       <h2 class="zc-confirm__heading" id=${this.#headingId}>${this.heading}</h2>
       ${this.message ? html`<p class="zc-confirm__message">${this.message}</p>` : nothing}

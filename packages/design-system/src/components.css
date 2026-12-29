@@ -203,11 +203,13 @@ zc-toaster {
 }
 
 .zc-confirm::backdrop {
+  /* Sem token para véu de modal: valor literal. */
   background: rgb(0 0 0 / 0.6);
 }
 
 .zc-confirm__heading {
   margin: 0 0 var(--zc-space-3);
+  /* Sem token de escala tipográfica: valor literal. */
   font-size: 1.125rem;
 }
 
@@ -221,7 +223,10 @@ zc-toaster {
 
 /* Estados de carregamento */
 
-/* Bloco reservado enquanto o dado não chega; quem usa define largura e altura. */
+/*
+ * Bloco reservado enquanto o dado não chega; quem usa define largura e altura.
+ * Pressupõe fundo --zc-color-bg: sobre --zc-color-surface (ex.: dentro de um toast) some.
+ */
 .zc-skeleton {
   display: inline-block;
   border-radius: var(--zc-radius);

@@ -9,6 +9,14 @@ async function mount(attrs: Record<string, string> = {}): Promise<ZcConfirm> {
   return el;
 }
 
+/** `open()` espera o render pendente antes do `showModal()`. */
+async function openAndWait(el: ZcConfirm): Promise<{ result: Promise<boolean> }> {
+  const result = el.open();
+  await el.updateComplete;
+  // Embrulhada: uma função async que devolvesse a promise esperaria pela resposta.
+  return { result };
+}
+
 function dialog(el: ZcConfirm): HTMLDialogElement {
   const found = el.querySelector('dialog');
   if (!found) throw new Error('sem <dialog>');
@@ -38,7 +46,7 @@ describe('<zc-confirm>', () => {
 
   it('open() abre o diálogo com o foco no botão de cancelar', async () => {
     const el = await mount({ heading: 'Apagar?', 'cancel-label': 'Voltar' });
-    void el.open();
+    await openAndWait(el);
     expect(dialog(el).open).toBe(true);
     expect(document.activeElement).toBe(button(el, 'Voltar'));
   });
@@ -51,7 +59,7 @@ describe('<zc-confirm>', () => {
 
   it('confirmar resolve true e fecha', async () => {
     const el = await mount({ heading: 'Apagar?', 'confirm-label': 'Apagar' });
-    const result = el.open();
+    const { result } = await openAndWait(el);
     button(el, 'Apagar').click();
     await expect(result).resolves.toBe(true);
     expect(dialog(el).open).toBe(false);
@@ -59,7 +67,7 @@ describe('<zc-confirm>', () => {
 
   it('cancelar resolve false e fecha', async () => {
     const el = await mount({ heading: 'Apagar?' });
-    const result = el.open();
+    const { result } = await openAndWait(el);
     button(el, 'Cancelar').click();
     await expect(result).resolves.toBe(false);
     expect(dialog(el).open).toBe(false);
@@ -67,7 +75,7 @@ describe('<zc-confirm>', () => {
 
   it('Esc (evento cancel do <dialog>) resolve false', async () => {
     const el = await mount({ heading: 'Apagar?' });
-    const result = el.open();
+    const { result } = await openAndWait(el);
     dialog(el).dispatchEvent(new Event('cancel', { cancelable: true }));
     await expect(result).resolves.toBe(false);
     expect(dialog(el).open).toBe(false);
@@ -75,7 +83,7 @@ describe('<zc-confirm>', () => {
 
   it('open() com o diálogo aberto devolve a mesma promise', async () => {
     const el = await mount({ heading: 'Apagar?' });
-    const first = el.open();
+    const { result: first } = await openAndWait(el);
     expect(el.open()).toBe(first);
     button(el, 'Cancelar').click();
     await expect(first).resolves.toBe(false);
@@ -83,10 +91,10 @@ describe('<zc-confirm>', () => {
 
   it('pode ser aberto de novo depois de fechar', async () => {
     const el = await mount({ heading: 'Apagar?' });
-    const first = el.open();
+    const { result: first } = await openAndWait(el);
     button(el, 'Cancelar').click();
     await first;
-    const second = el.open();
+    const { result: second } = await openAndWait(el);
     expect(second).not.toBe(first);
     button(el, 'Confirmar').click();
     await expect(second).resolves.toBe(true);
@@ -98,11 +106,43 @@ describe('<zc-confirm>', () => {
     document.body.append(outside);
     const el = await mount({ heading: 'Apagar?' });
     outside.focus();
-    const result = el.open();
+    const { result } = await openAndWait(el);
     expect(document.activeElement).not.toBe(outside);
     button(el, 'Confirmar').click();
     await result;
     expect(document.activeElement).toBe(outside);
+  });
+
+  it('close() externo no <dialog> resolve false e permite reabrir', async () => {
+    const el = await mount({ heading: 'Apagar?' });
+    const { result: first } = await openAndWait(el);
+    dialog(el).close();
+    await expect(first).resolves.toBe(false);
+    const { result: second } = await openAndWait(el);
+    expect(second).not.toBe(first);
+    expect(dialog(el).open).toBe(true);
+    button(el, 'Confirmar').click();
+    await expect(second).resolves.toBe(true);
+  });
+
+  it('remover o elemento com o diálogo aberto resolve false', async () => {
+    const el = await mount({ heading: 'Apagar?' });
+    const { result } = await openAndWait(el);
+    el.remove();
+    await expect(result).resolves.toBe(false);
+  });
+
+  it('open() logo depois de anexar, antes do primeiro render, abre o diálogo', async () => {
+    const el = document.createElement('zc-confirm');
+    el.setAttribute('heading', 'Apagar?');
+    document.body.append(el);
+    const result = el.open();
+    expect(el.open()).toBe(result);
+    await el.updateComplete;
+    expect(dialog(el).open).toBe(true);
+    expect(document.activeElement).toBe(button(el, 'Cancelar'));
+    button(el, 'Cancelar').click();
+    await expect(result).resolves.toBe(false);
   });
 
   it('mostra heading e message, e o <dialog> tem o heading como nome acessível', async () => {
