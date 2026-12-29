@@ -145,6 +145,7 @@ Os projetos ficam em `apps/`, `packages/` e `tools/`; o escopo dos pacotes é `@
 - [0014 Invocação assíncrona em vez de SQS como gatilho](docs/adr/0014-invocacao-assincrona-em-vez-de-sqs-como-gatilho.md)
 - [0015 Worker grava direto no Postgres](docs/adr/0015-worker-grava-direto-no-postgres.md)
 - [0016 Trava mínima de custo](docs/adr/0016-trava-minima-de-custo.md)
+- [0017 Design System híbrido: classes CSS e Web Components em Lit](docs/adr/0017-design-system-hibrido.md)
 
 ## Créditos
 

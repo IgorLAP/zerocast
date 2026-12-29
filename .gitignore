@@ -5,6 +5,8 @@ tmp
 coverage
 tools/media/out
 *.tsbuildinfo
+# screenshots de falha do modo browser do Vitest
+__screenshots__
 
 # dependencies
 node_modules

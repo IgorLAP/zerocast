@@ -6,9 +6,24 @@
   "exports": {
     "./package.json": "./package.json",
     "./tokens.css": "./src/tokens.css",
-    "./components.css": "./src/components.css"
+    "./components.css": "./src/components.css",
+    "./elements": "./src/index.ts"
   },
   "nx": {
-    "name": "design-system"
+    "name": "design-system",
+    "targets": {
+      "test": {
+        "options": {
+          "coverage": true
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "@vitest/browser": "3.2.7",
+    "playwright": "1.66.1"
   }
 }
