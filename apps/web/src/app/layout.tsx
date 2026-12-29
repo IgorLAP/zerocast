@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { AccountMenu } from '../components/account-menu';
 import '@zerocast/design-system/tokens.css';
+import '@zerocast/design-system/components.css';
 import './globals.css';
 
 export const metadata: Metadata = {

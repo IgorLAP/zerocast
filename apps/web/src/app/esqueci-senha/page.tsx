@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Esqueci minha senha' };
 
 export default function ForgotPasswordPage() {
   return (
-    <section className="narrow">
+    <section className="zc-narrow">
       <PageTitle>Esqueci minha senha</PageTitle>
       <ForgotPasswordForm />
     </section>

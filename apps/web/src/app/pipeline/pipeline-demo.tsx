@@ -197,7 +197,7 @@ export function PipelineDemo() {
   }
   if (load.kind === 'error') {
     return (
-      <p role="alert" className="form-error">
+      <p role="alert" className="zc-form-error">
         {load.message}
       </p>
     );
@@ -219,13 +219,19 @@ export function PipelineDemo() {
         {intro}
         <p>Confirme seu e-mail para converter um clipe.</p>
         {!resendMessage && (
-          <button type="button" onClick={resend} disabled={resending} aria-busy={resending}>
+          <button
+            type="button"
+            className="zc-button"
+            onClick={resend}
+            disabled={resending}
+            aria-busy={resending}
+          >
             Reenviar e-mail de confirmação
           </button>
         )}
         {resendMessage && <p role="status">{resendMessage}</p>}
         {resendError && (
-          <p role="alert" className="form-error">
+          <p role="alert" className="zc-form-error">
             {resendError}
           </p>
         )}
@@ -252,9 +258,9 @@ export function PipelineDemo() {
   return (
     <div>
       {intro}
-      {notice && <p className="notice">{notice}</p>}
+      {notice && <p className="zc-notice">{notice}</p>}
       {canConvert && status.accountRemaining !== null && (
-        <p className="muted">
+        <p className="zc-muted">
           Você ainda tem {status.accountRemaining}{' '}
           {status.accountRemaining === 1 ? 'conversão' : 'conversões'} hoje.
         </p>
@@ -274,16 +280,22 @@ export function PipelineDemo() {
                 loading="lazy"
               />
               <span>{clip.title}</span>
-              <span className="muted">{clip.durationSeconds} s</span>
+              <span className="zc-muted">{clip.durationSeconds} s</span>
               <ClipCredit clip={clip} />
               {status.convertedToday.includes(clip.slug) ? (
-                <button type="button" aria-label={`${clip.title}: convertido hoje`} disabled>
+                <button
+                  type="button"
+                  className="zc-button"
+                  aria-label={`${clip.title}: convertido hoje`}
+                  disabled
+                >
                   Convertido hoje
                 </button>
               ) : (
                 canConvert && (
                   <button
                     type="button"
+                    className="zc-button"
                     aria-label={`Converter ${clip.title}`}
                     disabled={busy}
                     onClick={() => convert(clip.slug)}
@@ -297,17 +309,17 @@ export function PipelineDemo() {
         </ul>
       )}
       {convertError && (
-        <p role="alert" className="form-error">
+        <p role="alert" className="zc-form-error">
           {convertError}
         </p>
       )}
       {tracked.error && (
-        <p role="alert" className="form-error">
+        <p role="alert" className="zc-form-error">
           {tracked.error}
         </p>
       )}
       {tracked.retryable && (
-        <button type="button" onClick={tracked.restart}>
+        <button type="button" className="zc-button" onClick={tracked.restart}>
           Tentar de novo
         </button>
       )}

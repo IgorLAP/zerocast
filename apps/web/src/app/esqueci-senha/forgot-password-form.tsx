@@ -40,8 +40,8 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form className="form" onSubmit={onSubmit} aria-busy={busy}>
-      <div className="field">
+    <form className="zc-form" onSubmit={onSubmit} aria-busy={busy}>
+      <div className="zc-field">
         <label htmlFor="forgot-email">E-mail</label>
         <input
           id="forgot-email"
@@ -54,14 +54,14 @@ export function ForgotPasswordForm() {
         />
       </div>
       {error && (
-        <p role="alert" id="forgot-error" className="form-error">
+        <p role="alert" id="forgot-error" className="zc-form-error">
           {error}
         </p>
       )}
-      <button type="submit" disabled={busy} aria-busy={busy}>
+      <button type="submit" className="zc-button" disabled={busy} aria-busy={busy}>
         Enviar link
       </button>
-      <p className="muted">
+      <p className="zc-muted">
         Lembrou a senha? <Link href="/entrar">Entrar</Link>
       </p>
     </form>

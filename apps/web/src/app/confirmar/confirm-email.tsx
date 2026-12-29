@@ -76,27 +76,33 @@ export function ConfirmEmail() {
       return <p role="status">E-mail confirmado!</p>;
     case 'error':
       return (
-        <p role="alert" className="form-error">
+        <p role="alert" className="zc-form-error">
           {state.message}
         </p>
       );
     case 'invalid':
       return (
         <div>
-          <p role="alert" className="form-error">
+          <p role="alert" className="zc-form-error">
             Este link de confirmação é inválido ou expirou.
           </p>
           <p>
             <Link href="/entrar">Entrar</Link>
           </p>
           {hasSessionHint() && !resendMessage && (
-            <button type="button" onClick={resend} disabled={resending} aria-busy={resending}>
+            <button
+              type="button"
+              className="zc-button"
+              onClick={resend}
+              disabled={resending}
+              aria-busy={resending}
+            >
               Reenviar e-mail de confirmação
             </button>
           )}
           {resendMessage && <p role="status">{resendMessage}</p>}
           {resendError && (
-            <p role="alert" className="form-error">
+            <p role="alert" className="zc-form-error">
               {resendError}
             </p>
           )}

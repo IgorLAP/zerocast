@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Minha conta' };
 
 export default function AccountRoute() {
   return (
-    <section className="narrow">
+    <section className="zc-narrow">
       <PageTitle>Minha conta</PageTitle>
       <AccountPage />
     </section>

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Criar conta' };
 
 export default function RegisterPage() {
   return (
-    <section className="narrow">
+    <section className="zc-narrow">
       <PageTitle>Criar conta</PageTitle>
       <RegisterForm />
     </section>

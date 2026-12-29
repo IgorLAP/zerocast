@@ -52,6 +52,7 @@ export function RunHistory({ runs, selectedId, onSelect }: RunHistoryProps) {
           <li key={run.id}>
             <button
               type="button"
+              className="zc-button"
               aria-current={run.id === selectedId ? 'true' : undefined}
               onClick={() => onSelect(run.id)}
             >

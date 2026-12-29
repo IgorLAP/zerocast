@@ -1,0 +1,118 @@
+/*
+ * Primitivos do Design System zerocast: classes `zc-*` em CSS puro, sem
+ * dependência de framework (servem ao Next e ao Angular). Os valores vêm
+ * das variáveis de `tokens.css`, que precisa ser carregado antes.
+ */
+
+/* Botão */
+.zc-button {
+  padding: var(--zc-space-2) var(--zc-space-4);
+  border: 1px solid var(--zc-color-accent);
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-accent);
+  color: var(--zc-color-bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zc-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.zc-button.zc-button--secondary {
+  border-color: var(--zc-color-text-muted);
+  background: transparent;
+  color: var(--zc-color-text);
+}
+
+/* Botão com cara de link; usado sozinho, sem `zc-button`. */
+.zc-link-button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--zc-radius);
+  background: none;
+  color: var(--zc-color-accent);
+  font: inherit;
+  font-weight: 400;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.zc-link-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Formulário */
+.zc-form {
+  display: grid;
+  gap: var(--zc-space-4);
+}
+
+.zc-field {
+  display: grid;
+  gap: var(--zc-space-1);
+}
+
+.zc-field--check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--zc-space-2);
+}
+
+.zc-field input:not([type='checkbox']) {
+  padding: var(--zc-space-2) var(--zc-space-3);
+  border: 1px solid var(--zc-color-text-muted);
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-surface);
+  color: var(--zc-color-text);
+  font: inherit;
+}
+
+.zc-actions {
+  display: flex;
+  gap: var(--zc-space-3);
+}
+
+.zc-form-error {
+  color: var(--zc-color-text);
+  border-left: 3px solid var(--zc-color-focus);
+  padding-left: var(--zc-space-3);
+}
+
+/* Avisos e texto */
+.zc-notice {
+  border-left: 3px solid var(--zc-color-accent);
+  padding-left: var(--zc-space-3);
+}
+
+.zc-muted {
+  color: var(--zc-color-text-muted);
+}
+
+/* Layout */
+.zc-narrow {
+  max-width: 32rem;
+}
+
+/* Tabela */
+.zc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.zc-table caption {
+  text-align: left;
+  color: var(--zc-color-text-muted);
+}
+
+.zc-table th,
+.zc-table td {
+  padding: var(--zc-space-2) var(--zc-space-3);
+  border-bottom: 1px solid var(--zc-color-surface);
+  text-align: left;
+  vertical-align: top;
+}

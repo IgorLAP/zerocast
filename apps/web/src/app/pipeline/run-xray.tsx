@@ -98,12 +98,12 @@ export function RunXray({ run }: { run: PipelineRunView }) {
       <h2 id="xray-title">{title}</h2>
       {clip && <ClipCredit clip={clip} />}
       {run.status === 'failed' && (
-        <p role="alert" className="form-error">
+        <p role="alert" className="zc-form-error">
           {run.error ?? 'A conversão falhou.'}
         </p>
       )}
       <div className="xray-table">
-        <table>
+        <table className="zc-table">
           <caption>Raio-x por qualidade</caption>
           <thead>
             <tr>
@@ -121,7 +121,7 @@ export function RunXray({ run }: { run: PipelineRunView }) {
                 <th scope="row">{r.name}</th>
                 <td>
                   <span>{RENDITION_LABELS[r.status]}</span>
-                  {r.error && <span className="muted xray-reason">{r.error}</span>}
+                  {r.error && <span className="zc-muted xray-reason">{r.error}</span>}
                 </td>
                 <td>{seconds(r.queuedMs)}</td>
                 <td>{seconds(r.durationMs)}</td>
@@ -138,7 +138,7 @@ export function RunXray({ run }: { run: PipelineRunView }) {
         ))}
       </ol>
       {totalMs !== null && <p>Tempo total: {seconds(totalMs)}</p>}
-      {run.status === 'ready' && run.expired && <p className="muted">{EXPIRED_NOTICE}</p>}
+      {run.status === 'ready' && run.expired && <p className="zc-muted">{EXPIRED_NOTICE}</p>}
       {masterUrlPath && (
         <VideoPlayer
           src={mediaUrl(masterUrlPath)}

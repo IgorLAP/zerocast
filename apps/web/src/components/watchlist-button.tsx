@@ -47,7 +47,10 @@ export function WatchlistButton({ filmSlug }: { filmSlug: string }) {
 
   return (
     <div className="watchlist">
-      <button type="button" aria-pressed={inList}
+      <button
+        type="button"
+        className="zc-button"
+        aria-pressed={inList}
         aria-busy={busy}
         disabled={busy}
         onClick={toggle}

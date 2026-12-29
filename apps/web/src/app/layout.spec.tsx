@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@zerocast/design-system/tokens.css', () => ({}));
+vi.mock('@zerocast/design-system/components.css', () => ({}));
 vi.mock('./globals.css', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 

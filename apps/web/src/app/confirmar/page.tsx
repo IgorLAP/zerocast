@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Confirmar e-mail' };
 
 export default function ConfirmPage() {
   return (
-    <section className="narrow">
+    <section className="zc-narrow">
       <PageTitle>Confirmar e-mail</PageTitle>
       <Suspense>
         <ConfirmEmail />

@@ -31,8 +31,8 @@ export function LoginForm() {
   }
 
   return (
-    <form className="form" onSubmit={onSubmit} aria-busy={busy}>
-      <div className="field">
+    <form className="zc-form" onSubmit={onSubmit} aria-busy={busy}>
+      <div className="zc-field">
         <label htmlFor="login-email">E-mail</label>
         <input
           id="login-email"
@@ -44,7 +44,7 @@ export function LoginForm() {
           aria-describedby={error ? 'login-error' : undefined}
         />
       </div>
-      <div className="field">
+      <div className="zc-field">
         <label htmlFor="login-password">Senha</label>
         <input
           id="login-password"
@@ -57,17 +57,17 @@ export function LoginForm() {
         />
       </div>
       {error && (
-        <p role="alert" id="login-error" className="form-error">
+        <p role="alert" id="login-error" className="zc-form-error">
           {error}
         </p>
       )}
-      <button type="submit" disabled={busy} aria-busy={busy}>
+      <button type="submit" className="zc-button" disabled={busy} aria-busy={busy}>
         Entrar
       </button>
-      <p className="muted">
+      <p className="zc-muted">
         <Link href="/esqueci-senha">Esqueci minha senha</Link>
       </p>
-      <p className="muted">
+      <p className="zc-muted">
         Ainda não tem conta? <Link href="/cadastro">Criar conta</Link>
       </p>
     </form>

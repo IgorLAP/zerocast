@@ -48,7 +48,7 @@ export default async function FilmPage({ params }: Props) {
         }))}
       />
       <h1>{film.title}</h1>
-      <p className="muted">
+      <p className="zc-muted">
         <span>{film.year}</span> · <span>{Math.floor(film.durationSeconds / 60)} min</span>
       </p>
       <WatchlistButton filmSlug={film.slug} />

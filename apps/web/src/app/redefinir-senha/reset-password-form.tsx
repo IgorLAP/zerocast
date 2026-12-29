@@ -38,7 +38,7 @@ export function ResetPasswordForm() {
   if (!token || invalid) {
     return (
       <div>
-        <p role="alert" tabIndex={-1} ref={invalidRef} className="form-error">
+        <p role="alert" tabIndex={-1} ref={invalidRef} className="zc-form-error">
           Este link de redefinição é inválido ou expirou.
         </p>
         <p>
@@ -49,8 +49,8 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form className="form" onSubmit={onSubmit} aria-busy={busy}>
-      <div className="field">
+    <form className="zc-form" onSubmit={onSubmit} aria-busy={busy}>
+      <div className="zc-field">
         <label htmlFor="reset-password">Nova senha</label>
         <input
           id="reset-password"
@@ -63,16 +63,16 @@ export function ResetPasswordForm() {
           onChange={(e) => setPassword(e.target.value)}
           aria-describedby={error ? 'reset-password-hint reset-error' : 'reset-password-hint'}
         />
-        <small id="reset-password-hint" className="muted">
+        <small id="reset-password-hint" className="zc-muted">
           mínimo de 10 caracteres
         </small>
       </div>
       {error && (
-        <p role="alert" id="reset-error" className="form-error">
+        <p role="alert" id="reset-error" className="zc-form-error">
           {error}
         </p>
       )}
-      <button type="submit" disabled={busy} aria-busy={busy}>
+      <button type="submit" className="zc-button" disabled={busy} aria-busy={busy}>
         Redefinir senha
       </button>
     </form>

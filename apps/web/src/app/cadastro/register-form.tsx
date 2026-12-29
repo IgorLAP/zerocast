@@ -46,8 +46,8 @@ export function RegisterForm() {
   }
 
   return (
-    <form className="form" onSubmit={onSubmit} aria-busy={busy}>
-      <div className="field">
+    <form className="zc-form" onSubmit={onSubmit} aria-busy={busy}>
+      <div className="zc-field">
         <label htmlFor="register-email">E-mail</label>
         <input
           id="register-email"
@@ -58,7 +58,7 @@ export function RegisterForm() {
           onChange={(e) => setEmail(e.target.value)}
         />
       </div>
-      <div className="field">
+      <div className="zc-field">
         <label htmlFor="register-password">Senha</label>
         <input
           id="register-password"
@@ -73,11 +73,11 @@ export function RegisterForm() {
             error ? 'register-password-hint register-error' : 'register-password-hint'
           }
         />
-        <small id="register-password-hint" className="muted">
+        <small id="register-password-hint" className="zc-muted">
           mínimo de 10 caracteres
         </small>
       </div>
-      <div className="field field-check">
+      <div className="zc-field zc-field--check">
         <input
           id="register-privacy"
           type="checkbox"
@@ -89,11 +89,11 @@ export function RegisterForm() {
         </label>
       </div>
       {error && (
-        <p role="alert" id="register-error" className="form-error">
+        <p role="alert" id="register-error" className="zc-form-error">
           {error}
         </p>
       )}
-      <button type="submit" disabled={!accepted || busy} aria-busy={busy}>
+      <button type="submit" className="zc-button" disabled={!accepted || busy} aria-busy={busy}>
         Criar conta
       </button>
     </form>
