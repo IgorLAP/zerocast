@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-29
 - **Autor:** Igor Pedrosa (com Claude)
-- **Status:** aguardando aprovação do Igor (revisão de construtor feita em 2026-12-29)
+- **Status:** aprovado pelo Igor em 2026-12-29 (após revisão de construtor)
 - **Base:** [spec geral](2026-12-07-zerocast-design.md) (§3.5, §3.5.1, §4.4, §6 item 4), [spec da fase 3](2026-12-17-zerocast-fase-3-design.md), [ADR 0012](../../adr/0012-demonstracao-do-pipeline-no-lugar-do-upload-aberto.md) e [backlog](../../backlog.md).
 
 Convenção: itens marcados **[decisão do Claude]** são escolhas do construtor, não confirmadas explicitamente pelo Igor. O resto foi decidido pelo Igor na conversa de 2026-12-29.
