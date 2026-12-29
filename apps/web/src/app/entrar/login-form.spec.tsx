@@ -58,6 +58,21 @@ describe('LoginForm', () => {
     await waitFor(() => expect(mock.push).toHaveBeenCalledWith('/'));
   });
 
+  it('?next= do admin sai do Next com window.location.assign', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    try {
+      mock.next = 'https://admin.zerocast.dev';
+      mock.apiFetch.mockResolvedValue({ id: '1' });
+      render(<LoginForm />);
+      submit();
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://admin.zerocast.dev'));
+      expect(mock.push).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('invalid_credentials mostra a mensagem em role=alert', async () => {
     mock.apiFetch.mockRejectedValue({
       status: 401,
