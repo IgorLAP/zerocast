@@ -20,7 +20,7 @@ export const WRITE_HINT =
       [type]="type()"
       [disabled]="!session.canWrite()"
       [attr.aria-describedby]="session.canWrite() ? null : hintId"
-      (click)="press.emit()"
+      (click)="onClick()"
     >
       <ng-content />
     </button>
@@ -41,4 +41,9 @@ export class WriteButton {
 
   readonly type = input<'button' | 'submit'>('button');
   readonly press = output<void>();
+
+  /** A garantia fica no código, não só no `disabled`: sem permissão de escrita, nada é emitido. */
+  protected onClick(): void {
+    if (this.session.canWrite()) this.press.emit();
+  }
 }
