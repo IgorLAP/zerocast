@@ -37,3 +37,4 @@ Da revisão final da 4b (2026-12-29):
 - A11y: na `/conta`, o foco se perde depois de ativar ou sair do modo demonstração (o botão clicado é trocado por outro).
 - O cadastro iniciado a partir do admin perde o `next`: só o login usa `safeNext`, então quem cria a conta não volta ao painel.
 - O e2e do admin usa `experimentalOriginDependencies` para injetar o axe no `cy.origin`; trocar por `win.axe.run` na janela do admin.
+- No admin, um 403 nos GETs do painel com o papel ainda `admin`/`demo_admin` leva a `/ativar`, que diria "sem acesso" (`core/auth-failure.ts`): reler o `/me` e só ir a `/ativar` se o papel não der acesso. Hoje nenhum GET do painel nega esses papéis.

@@ -177,13 +177,13 @@ Se aparecer um `destroy` ou `replace`, não aplique: pare e revise o plano.
 
 O aviso **"Configuration conflict detected"** do provedor da AWS continua aparecendo e é esperado (perfil explícito × credenciais do R2 na sessão; veja `docs/infra/fase-2.md`, passo 4.1).
 
+**Se falhar** (com a sessão do passo 2 ainda aberta): se o CNAME recomendado vier vazio no primeiro `apply` (o registro `admin` sem conteúdo, ou o `apply` acusando valor vazio), rode de novo `terraform plan "-out=fase-4b.tfplan"`, `terraform apply fase-4b.tfplan` e `Remove-Item fase-4b.tfplan`, já com o domínio no projeto; se o domínio pedir verificação por TXT, siga o que o painel da Vercel indicar em **zerocast-admin → Settings → Domains**.
+
 Depois do `apply`:
 
 1. Na Vercel, abra **zerocast-admin → Settings → Domains**: `admin.zerocast.dev` deve aparecer como **Valid Configuration** (a emissão do certificado leva alguns minutos). Confira que o valor do CNAME mostrado lá é o mesmo do registro `admin` no Cloudflare (**DNS → Records**, *DNS only*).
 2. Criar o projeto pela API não dispara deploy. Em **zerocast-admin → Deployments**, crie o primeiro deploy a partir da `main` (**Create Deployment**, branch `main`); daí em diante, cada push na `main` publica sozinho. O build deve terminar com `pnpm nx build admin` e a saída em `apps/admin/dist/browser`.
 3. Limpe a sessão: `Remove-Item Env:VERCEL_API_TOKEN, Env:CLOUDFLARE_API_TOKEN, Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:TF_VAR_origin_secret` (ou feche o terminal). Se não for mais usar o token da Vercel, revogue-o na mesma página em que o criou.
-
-**Se falhar:** se o CNAME recomendado vier vazio no primeiro `apply` (o registro `admin` sem conteúdo, ou o `apply` acusando valor vazio), rode `terraform plan "-out=fase-4b.tfplan"` e `terraform apply fase-4b.tfplan` de novo, já com o domínio no projeto; se o domínio pedir verificação por TXT, siga o que o painel da Vercel indicar em **zerocast-admin → Settings → Domains**.
 
 ### Passo 4. Conferir `https://admin.zerocast.dev`
 
