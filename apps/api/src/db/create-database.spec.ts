@@ -79,8 +79,9 @@ describe('createDatabase', () => {
     expect(make(URL, 'development').options.max).toBe(10);
   });
 
-  it('ativa ssl só com sslmode=require', () => {
+  it('ativa ssl só com sslmode=require ou verify-full', () => {
     expect(make(`${URL}?sslmode=require`, 'production').options.ssl).toBe(true);
+    expect(make(`${URL}?sslmode=verify-full`, 'production').options.ssl).toBe(true);
     expect(make(URL, 'production').options.ssl).toBeUndefined();
   });
 

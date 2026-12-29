@@ -10,7 +10,7 @@ export function connectDatabase(databaseUrl: string): Database {
     {
       connectionString: databaseUrl,
       max: 1,
-      ssl: databaseUrl.includes('sslmode=require') ? true : undefined,
+      ssl: /sslmode=(require|verify-full)/.test(databaseUrl) ? true : undefined,
       connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     },
     console,

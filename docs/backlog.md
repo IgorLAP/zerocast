@@ -13,13 +13,9 @@ Ideias e pendências registradas fora de uma spec. Cada item diz de onde veio; q
 ## Limite por conta (2026-12-19)
 
 - O "3" está escrito à mão na mensagem `account_daily_quota` da API, no aviso do web e na spec; interpolar `ACCOUNT_DAILY_RUN_QUOTA` se o valor mudar.
-- Um run que falha por motivo alheio ao usuário (`worker_unavailable`, trava de custo) também consome uma das 3 conversões da conta. Se o worker cair, uma pessoa pode perder as 3 no dia; avaliar não contar esses motivos.
-- Falta teste de que `GET /pipeline/status` com sessão renovada devolve `Set-Cookie` pelo `OptionalSessionGuard` (o comportamento vem da função compartilhada com o `SessionGuard`).
 
 ## Adiados da revisão final da fase 3
 
+- A guard roda `failActiveRuns` com o `locked` lido antes: se o admin liberar e alguém criar um run nesses milissegundos, o run novo falha com "pausada pela trava de custo" (não gasta a conversão da conta). Fechar com `WHERE EXISTS (SELECT 1 FROM cost_lock WHERE locked)` no `failActiveRuns`. Origem: revisão das dívidas da fase 3 (2026-12-29).
+
 - A licença e a origem do FFmpeg estão no guia (`docs/infra/fase-3.md`, passo 4), não num README do worker (spec §5.3).
-- O `expired` (readyAt + 24 h) pode virar minutos depois de o ciclo de vida do R2 apagar os segmentos; um TTL de 23 h na API resolveria.
-- Corrida rara entre a liberação manual da trava e a guard pode deixar o worker em concorrência 0 com a trava desligada; o guia (8.4) traz o comando para religar. Correção: `SELECT … FOR UPDATE` na liberação.
-- `docs/infra/fase-2.md` ainda tem dois trechos "avise o agente".
-- O driver do Postgres avisa no log do worker que `sslmode=require` é tratado como `verify-full`; trocar a connection string para `sslmode=verify-full` explícito silencia o aviso.

@@ -125,7 +125,7 @@ Cada Lambda lê, na partida a frio, todos os parâmetros sob o próprio `SSM_PRE
 
 | Parâmetro | Quem lê | Valor |
 |---|---|---|
-| `/zerocast/worker/DATABASE_URL` | worker | Connection string **pooled** do Neon (host com `-pooler`), com `sslmode=require`; a mesma de `/zerocast/api/DATABASE_URL`. |
+| `/zerocast/worker/DATABASE_URL` | worker | Connection string **pooled** do Neon (host com `-pooler`), com `sslmode=verify-full`; a mesma de `/zerocast/api/DATABASE_URL`. Com `sslmode=require`, o driver `pg` avisa no log que trata o modo como `verify-full`. |
 | `/zerocast/worker/R2_ACCESS_KEY_ID` | worker | Access Key ID do token do passo 2.4. |
 | `/zerocast/worker/R2_SECRET_ACCESS_KEY` | worker | Secret Access Key do token do passo 2.4. |
 | `/zerocast/guard/DATABASE_URL` | guard | A mesma connection string de `/zerocast/worker/DATABASE_URL`. |
@@ -359,7 +359,7 @@ await fetch('https://api.zerocast.dev/admin/cost-lock/release', { method: 'POST'
 
 Esperado: `204`. A API primeiro volta a concorrência reservada do worker para `WORKER_RESERVED_CONCURRENCY` (8) e só então destrava; se a AWS recusar, responde `502` com `worker_unavailable` e a trava continua. Antes de liberar, resolva a causa: se o uso continuar em 80% ou mais, a próxima execução da guard trava de novo.
 
-Se, depois de liberar a trava, a demonstração não converter (as qualidades ficam "na fila" até "tempo esgotado"), a concorrência do worker pode ter ficado em 0: a liberação pode ter coincidido com uma execução da guard que travou e zerou o worker logo antes de a API destravar. Confira e volte o worker para 8:
+A liberação e a guard seguram a mesma linha de `cost_lock` (`FOR UPDATE`) enquanto mexem na concorrência do worker, então não se intercalam. Se, mesmo assim, a demonstração não converter depois de liberar a trava (as qualidades ficam "na fila" até "tempo esgotado"), confira a concorrência do worker e volte para 8:
 
 ```bash
 export MSYS_NO_PATHCONV=1
