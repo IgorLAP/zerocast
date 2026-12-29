@@ -1,3 +1,5 @@
+import type { PipelineRunView } from './pipeline.js';
+
 /** Métricas vigiadas pela guard de custo, na ordem em que aparecem no painel. */
 export const USAGE_METRICS = [
   'lambdaRequests',
@@ -47,4 +49,14 @@ export interface AdminUsageSeries {
 export interface AdminUsage {
   from: string;
   series: AdminUsageSeries[];
+}
+
+/** Run de qualquer conta no formato do raio-x, com o e-mail da conta (mascarado para `demo_admin`). */
+export interface AdminRunView extends PipelineRunView {
+  accountEmail: string;
+}
+
+/** `GET /admin/runs`: runs de todas as contas criados nas últimas 24 h, do mais novo ao mais antigo. */
+export interface AdminRunList {
+  runs: AdminRunView[];
 }

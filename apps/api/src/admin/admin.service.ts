@@ -1,16 +1,24 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type AdminOverview,
+  type AdminRunList,
+  type AdminRunView,
   type AdminUsage,
   type AdminUsageNow,
   USAGE_METRICS,
   type UsageMetricName,
 } from '@zerocast/contracts';
-import { costLock, pipelineRuns, usageSnapshots } from '@zerocast/db';
-import { asc, count, desc, eq, gte, inArray } from 'drizzle-orm';
+import { costLock, pipelineRuns, usageSnapshots, users } from '@zerocast/db';
+import { asc, count, desc, eq, gte, inArray, type SQL } from 'drizzle-orm';
+import type { SessionUser } from '../auth/sessions.service.js';
 import { DB, type Database } from '../db/db.module.js';
+import { CURRENT_WINDOW_MS, runNotFound, runViews } from '../pipeline/pipeline.service.js';
+import { maskEmail } from './mask-email.js';
 
 type Snapshot = typeof usageSnapshots.$inferSelect;
+
+/** Teto da fila do admin: 24 h cobrem no máximo dois dias UTC, ou seja, até 40 runs pela cota global. */
+const RUNS_LIMIT = 50;
 
 function startOfUtcDay(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -97,6 +105,43 @@ export class AdminService {
           .map((r) => ({ takenAt: r.takenAt.toISOString(), value: r.value })),
       })),
     };
+  }
+
+  /** Runs de todas as contas criados nas últimas 24 h, do mais novo para o mais antigo. */
+  async runs(viewer: SessionUser): Promise<AdminRunList> {
+    const since = new Date(Date.now() - CURRENT_WINDOW_MS);
+    return { runs: await this.adminViews(viewer, gte(pipelineRuns.createdAt, since), RUNS_LIMIT) };
+  }
+
+  async run(viewer: SessionUser, runId: string): Promise<AdminRunView> {
+    const [view] = await this.adminViews(viewer, eq(pipelineRuns.id, runId), 1);
+    if (!view) throw runNotFound();
+    return view;
+  }
+
+  /** Raio-x com o e-mail da conta; para `demo_admin`, mascarado se a conta não for a da sessão. */
+  private async adminViews(
+    viewer: SessionUser,
+    where: SQL,
+    limit: number,
+  ): Promise<AdminRunView[]> {
+    const rows = await this.db
+      .select({ run: pipelineRuns, email: users.email })
+      .from(pipelineRuns)
+      .innerJoin(users, eq(users.id, pipelineRuns.userId))
+      .where(where)
+      .orderBy(desc(pipelineRuns.createdAt))
+      .limit(limit);
+    const views = await runViews(
+      this.db,
+      rows.map((r) => r.run),
+      new Date(),
+    );
+    return views.map((view, i) => {
+      const { run, email } = rows[i]!;
+      const masked = viewer.role === 'demo_admin' && run.userId !== viewer.id;
+      return { ...view, accountEmail: masked ? maskEmail(email) : email };
+    });
   }
 
   /** Snapshot mais recente de cada métrica conhecida. */

@@ -1,6 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
-import type { AdminOverview, AdminUsage, Role } from '@zerocast/contracts';
-import { costLock, pipelineRuns, usageSnapshots, users } from '@zerocast/db';
+import type {
+  AdminOverview,
+  AdminRunList,
+  AdminRunView,
+  AdminUsage,
+  Role,
+} from '@zerocast/contracts';
+import { costLock, pipelineRenditions, pipelineRuns, usageSnapshots, users } from '@zerocast/db';
 import request from 'supertest';
 import { resetDb } from '../../test/setup-db.js';
 import { SessionsService } from '../auth/sessions.service.js';
@@ -38,10 +44,12 @@ describe('painel admin: visão geral e consumo', () => {
       .returning({ id: users.id });
     return user!.id;
   }
-  async function cookieFor(role: Role): Promise<string> {
-    const userId = await createUser(`${role}@x.co`, role);
+  async function sessionFor(userId: string): Promise<string> {
     const { token } = await app.get(SessionsService, { strict: false }).create(userId);
     return `zc_session=${token}`;
+  }
+  async function cookieFor(role: Role): Promise<string> {
+    return sessionFor(await createUser(`${role}@x.co`, role));
   }
   const get = (path: string, cookie?: string) => {
     const req = request(app.getHttpServer()).get(path).set('Origin', ORIGIN);
@@ -49,7 +57,7 @@ describe('painel admin: visão geral e consumo', () => {
     return req.send();
   };
 
-  describe.each(['/admin/overview', '/admin/usage'])('%s: acesso', (path) => {
+  describe.each(['/admin/overview', '/admin/usage', '/admin/runs'])('%s: acesso', (path) => {
     it('sem sessão → 401', async () => {
       const res = await get(path);
       expect(res.status).toBe(401);
@@ -186,6 +194,139 @@ describe('painel admin: visão geral e consumo', () => {
           { takenAt: now.toISOString(), value: 30 },
         ],
       });
+    });
+  });
+
+  describe('GET /admin/runs e /admin/runs/:id', () => {
+    const OTHER = 'rafael@gmail.com';
+    const MASKED = 'r*****@gmail.com';
+
+    async function seedTwoAccounts() {
+      const demoId = await createUser('demo@x.co', 'demo_admin');
+      const otherId = await createUser(OTHER);
+      const now = Date.now();
+      const [own, other] = await db
+        .insert(pipelineRuns)
+        .values([
+          { userId: demoId, clipSlug: 'own', status: 'ready', createdAt: new Date(now - HOUR) },
+          { userId: otherId, clipSlug: 'other', status: 'processing', createdAt: new Date(now) },
+        ])
+        .returning({ id: pipelineRuns.id });
+      await db.insert(pipelineRenditions).values([
+        { runId: other!.id, name: '1080p', status: 'done' },
+        { runId: other!.id, name: '360p', status: 'processing' },
+      ]);
+      return { demoId, otherId, ownRunId: own!.id, otherRunId: other!.id };
+    }
+
+    it('demo_admin: próprio e-mail inteiro, o da outra conta mascarado, nunca o completo', async () => {
+      const { demoId, ownRunId, otherRunId } = await seedTwoAccounts();
+
+      const res = await get('/admin/runs', await sessionFor(demoId));
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      const { runs } = res.body as AdminRunList;
+      expect(runs.map((r) => [r.id, r.accountEmail])).toEqual([
+        [otherRunId, MASKED],
+        [ownRunId, 'demo@x.co'],
+      ]);
+      expect(res.text).not.toContain(OTHER);
+      expect(res.text).not.toContain('rafael');
+    });
+
+    it('admin: os dois e-mails inteiros, no formato do raio-x', async () => {
+      const { ownRunId, otherRunId } = await seedTwoAccounts();
+
+      const res = await get('/admin/runs', await cookieFor('admin'));
+      const { runs } = res.body as AdminRunList;
+      expect(runs.map((r) => [r.id, r.accountEmail])).toEqual([
+        [otherRunId, OTHER],
+        [ownRunId, 'demo@x.co'],
+      ]);
+      expect(runs[0]).toMatchObject<Partial<AdminRunView>>({
+        clipSlug: 'other',
+        status: 'processing',
+        masterUrlPath: null,
+      });
+      expect(runs[0]!.renditions.map((r) => [r.name, r.status])).toEqual([
+        ['360p', 'processing'],
+        ['1080p', 'done'],
+      ]);
+    });
+
+    it('no máximo 50, do mais novo para o mais antigo, sem os de mais de 24 h', async () => {
+      const ana = await createUser('ana@x.co');
+      const now = Date.now();
+      await db.insert(pipelineRuns).values([
+        ...Array.from({ length: 55 }, (_, i) => ({
+          userId: ana,
+          clipSlug: `c${i}`,
+          status: 'failed' as const,
+          createdAt: new Date(now - (i + 1) * 60_000),
+        })),
+        { userId: ana, clipSlug: 'velho', status: 'ready', createdAt: new Date(now - 25 * HOUR) },
+      ]);
+
+      const res = await get('/admin/runs', await cookieFor('admin'));
+      const { runs } = res.body as AdminRunList;
+      expect(runs).toHaveLength(50);
+      expect(runs.map((r) => r.clipSlug)).toEqual(Array.from({ length: 50 }, (_, i) => `c${i}`));
+    });
+
+    it('run de 25 h atrás fica de fora', async () => {
+      const ana = await createUser('ana@x.co');
+      await db
+        .insert(pipelineRuns)
+        .values([
+          {
+            userId: ana,
+            clipSlug: 'velho',
+            status: 'ready',
+            createdAt: new Date(Date.now() - 25 * HOUR),
+          },
+        ]);
+
+      const res = await get('/admin/runs', await cookieFor('admin'));
+      expect(res.body).toEqual<AdminRunList>({ runs: [] });
+    });
+
+    it('/admin/runs/:id de outra conta: 200 com máscara para demo_admin', async () => {
+      const { demoId, otherRunId } = await seedTwoAccounts();
+
+      const res = await get(`/admin/runs/${otherRunId}`, await sessionFor(demoId));
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.body).toMatchObject<Partial<AdminRunView>>({
+        id: otherRunId,
+        clipSlug: 'other',
+        accountEmail: MASKED,
+      });
+      expect((res.body as AdminRunView).renditions).toHaveLength(2);
+      expect(res.text).not.toContain(OTHER);
+    });
+
+    it('/admin/runs/:id: admin vê o e-mail inteiro; o próprio run do demo_admin sai inteiro', async () => {
+      const { demoId, ownRunId, otherRunId } = await seedTwoAccounts();
+
+      const asAdmin = await get(`/admin/runs/${otherRunId}`, await cookieFor('admin'));
+      expect((asAdmin.body as AdminRunView).accountEmail).toBe(OTHER);
+      const own = await get(`/admin/runs/${ownRunId}`, await sessionFor(demoId));
+      expect((own.body as AdminRunView).accountEmail).toBe('demo@x.co');
+    });
+
+    it('/admin/runs/:id: user → 403', async () => {
+      const { otherRunId } = await seedTwoAccounts();
+      const res = await get(`/admin/runs/${otherRunId}`, await cookieFor('user'));
+      expect(res.status).toBe(403);
+    });
+
+    it.each([
+      ['inexistente', '00000000-0000-4000-8000-000000000000'],
+      ['inválido', 'nao-e-uuid'],
+    ])('/admin/runs/:id com id %s → 404 not_found', async (_, id) => {
+      const res = await get(`/admin/runs/${id}`, await cookieFor('admin'));
+      expect(res.status).toBe(404);
+      expect(res.body).toMatchObject({ code: 'not_found' });
     });
   });
 });
