@@ -71,7 +71,7 @@ resource "aws_lambda_function" "api" {
     variables = {
       NODE_ENV      = "production"
       APP_BASE_URL  = "https://${local.domain}"
-      CORS_ORIGINS  = "https://${local.domain},https://admin.${local.domain}"
+      CORS_ORIGINS  = "https://${local.domain},https://${local.admin_domain}"
       COOKIE_DOMAIN = ".${local.domain}"
       MAILER        = "resend"
       MAIL_FROM     = "zerocast <no-reply@${local.domain}>"

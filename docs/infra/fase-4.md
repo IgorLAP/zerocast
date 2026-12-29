@@ -109,6 +109,8 @@ Projeto, domínio e DNS nascem e morrem juntos no mesmo `apply`, então o CNAME 
 
 **Token da Vercel:** fica só na sessão do terminal do `apply`, como o `CLOUDFLARE_API_TOKEN`. Não vai para o SSM nem para o CI (desvio da spec §7, registrado no ADR 0018): o CI só roda `terraform validate`, que não autentica.
 
+> **Daqui em diante, todo `terraform plan` ou `apply`, de qualquer fase, precisa de `VERCEL_API_TOKEN` na sessão**, porque o provider `vercel` faz o refresh do projeto do admin e lê o data source do domínio a cada execução. Sem o token, o `plan` falha. As receitas de sessão das fases 2 e 3 já mencionam isso.
+
 > **Ordem:** merge primeiro (passo 1), depois o `apply` (passos 2 e 3). A API com o cookie novo e as rotas admin entra no ar pelo deploy normal; o `apply` só acrescenta o admin ao `CORS_ORIGINS` e cria o projeto, o domínio e o DNS. Entre o merge e o `apply`, o link "Abrir o painel admin" da `/conta` aponta para um endereço que ainda não existe; faça os passos 2 e 3 logo depois do merge.
 
 Resumo do estado:
@@ -151,6 +153,8 @@ $env:TF_VAR_origin_secret = (aws ssm get-parameter --profile zerocast --region s
   --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text).Trim()
 ```
 
+   O `VERCEL_API_TOKEN` passa a ser exigido em todo `plan`/`apply` depois deste (também nos guias das fases 2 e 3); crie um token novo quando o anterior tiver expirado.
+
    As credenciais do R2 são as do **estado** (bucket `zerocast-tfstate`, fase 2, passo 3) e o token do Cloudflare é o `zerocast-terraform-dns` (ampliado na fase 3, passo 2.2), que já tem `Zone → DNS → Edit` em `zerocast.dev`, o bastante para o CNAME novo. O `.Trim()` tira o fim de linha do `aws.exe`; sem ele, o Terraform recusa o `origin_secret` (precisa ter exatamente 64 caracteres hexadecimais).
 
 ### Passo 3. `terraform plan` e `apply`
@@ -170,6 +174,8 @@ O `plan` deve mostrar **3 criações e 1 alteração, nada destruído**:
 - alteração no lugar de `aws_lambda_function.api`: só o `CORS_ORIGINS`, que ganha `,https://admin.zerocast.dev`.
 
 Se aparecer um `destroy` ou `replace`, não aplique: pare e revise o plano.
+
+O aviso **"Configuration conflict detected"** do provedor da AWS continua aparecendo e é esperado (perfil explícito × credenciais do R2 na sessão; veja `docs/infra/fase-2.md`, passo 4.1).
 
 Depois do `apply`:
 
@@ -203,16 +209,17 @@ curl.exe -s -o NUL -D - -X OPTIONS https://api.zerocast.dev/me -H "Origin: https
 
 ### Passo 5. `zc_session` só em `api.zerocast.dev`
 
-Depois de um login novo (saia e entre de novo, para a API regravar os cookies), abra o DevTools em `https://zerocast.dev` → **Application → Cookies**:
+Depois de um login novo (saia e entre de novo, para a API regravar os cookies). O painel **Application → Cookies** do DevTools só lista os cookies da origem da aba aberta, então confira cada host na própria aba:
 
-- em `https://api.zerocast.dev`: `zc_session` com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure`, `SameSite=Lax`;
-- em `https://zerocast.dev` e `https://admin.zerocast.dev`: só o `zc_logged` (Domain `.zerocast.dev`), **sem** `zc_session`.
+1. **API:** abra `https://api.zerocast.dev/me` numa aba nova, abra o DevTools e veja **Application → Cookies → `https://api.zerocast.dev`**: `zc_session` com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure`, `SameSite=Lax`. Outra forma, sem sair do site: em `https://zerocast.dev`, **Network** → requisição `/me` → aba **Cookies**, que mostra o `zc_session` enviado e o seu Domain.
+2. **Site e admin:** com o DevTools aberto na aba de `https://zerocast.dev` e depois na de `https://admin.zerocast.dev`, **Application → Cookies** de cada origem **não** deve listar `zc_session`.
+3. O `zc_logged` continua aparecendo nas três abas, com Domain `.zerocast.dev` (domínio pai).
 
 Se ainda aparecer um `zc_session` com Domain `.zerocast.dev`, ele é o antigo: a API o apaga no próximo login ou renovação de sessão, e o logout apaga os dois.
 
 ### Custo do polling (spec §5.4)
 
-O admin é estático (sem função da Vercel); o custo cai nas requisições da Lambda da API e do CloudFront Free, ambos com 1 milhão por mês. Com a aba visível, a Fila, o raio-x e a Visão geral (bloco "Fila agora", que consulta `/admin/overview` no mesmo ciclo) buscam a cada 1,5 s enquanto há run ativo (40 requisições por minuto) e a cada 30 s sem run ativo (2 por minuto). Com a aba oculta, nada é buscado.
+O admin é estático (sem função da Vercel); o custo cai nas requisições da Lambda da API e do CloudFront Free, ambos com 1 milhão por mês. Com a aba visível, a Fila e a Visão geral (bloco "Fila agora", que consulta `/admin/overview` no mesmo ciclo) buscam a cada 1,5 s enquanto há run ativo (40 requisições por minuto) e a cada 30 s sem run ativo (2 por minuto). O raio-x de um run busca a cada 1,5 s enquanto o run está ativo e encerra o ciclo quando ele termina ou não existe (404); só um erro de rede o reagenda em 30 s. Com a aba oculta, nada é buscado.
 
 - **Pior caso com run ativo:** 20 runs por dia (a cota diária) × ~3 min ativos × 40 req/min ≈ 2.400 req/dia ≈ 72 mil por mês, por aba do admin aberta acompanhando cada run.
 - **Ocioso:** 2 req/min por aba aberta e visível sem run ativo, ou ~2.880 por dia (~86 mil por mês) se ficasse aberta e visível o mês inteiro.

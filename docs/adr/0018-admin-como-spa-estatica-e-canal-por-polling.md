@@ -22,7 +22,7 @@ Opções para o canal entre os apps:
 - **Testes com `vitest-analog`** (`@analogjs/vitest-angular`), não com o `@angular/build:unit-test`, que exige Vitest 4 e mudaria a versão compartilhada da raiz (3.2.7).
 - **`NX_IGNORE_UNSUPPORTED_TS_SETUP=true` nos geradores do `@nx/angular`:** o workspace usa project references, que o `@nx/angular` não suporta; o `init` e o gerador do app só rodaram com essa variável. Build, teste e lint não precisam dela. O admin fica fora do `tsconfig.json` raiz (não é `composite`) e tem `typecheck` explícito no `project.json`.
 - **`inlineCritical: false` no build de produção:** o CSS crítico inline do Angular põe um `<script>` inline no `index.html`, que a CSP `script-src 'self'` bloquearia, deixando o painel sem estilo. A CSP fica em `apps/admin/vercel.json`, com `'unsafe-inline'` só em `style-src` (o Angular injeta os estilos dos componentes em `<style>`).
-- **Polling com a aba visível** (`apps/admin/src/app/core/live-poll.ts`): a Fila, o raio-x e a Visão geral (bloco "Fila agora", que busca `/admin/overview`) buscam a cada 1,5 s enquanto a última resposta tinha run ativo e a cada 30 s sem run ativo. Com a aba oculta, nada é buscado nem agendado; ao voltar a ficar visível, busca na hora e retoma o ciclo. Uma busca por vez.
+- **Polling com a aba visível** (`apps/admin/src/app/core/live-poll.ts`): a Fila e a Visão geral (bloco "Fila agora", que busca `/admin/overview`) buscam a cada 1,5 s enquanto a última resposta tinha run ativo e a cada 30 s sem run ativo; o raio-x de um run busca a cada 1,5 s enquanto ele está ativo e encerra o ciclo quando o run termina ou não existe (404), reagendando em 30 s só depois de um erro de rede. Com a aba oculta, nada é buscado nem agendado; ao voltar a ficar visível, busca na hora e retoma o ciclo. Uma busca por vez.
 
 ## Consequências
 
@@ -32,3 +32,4 @@ Opções para o canal entre os apps:
 - Um `nx migrate` ou gerador futuro do `@nx/angular` pode recusar o workspace ou exigir a variável `NX_IGNORE_UNSUPPORTED_TS_SETUP`; se o Nx passar a suportar project references no Angular, ela sai.
 - Os previews do admin na Vercel não falam com a API (o `CORS_ORIGINS` só aceita `https://admin.zerocast.dev`), como o login nos previews do site (ADR 0009).
 - Criar ou trocar o token da Vercel é passo manual do Igor, no guia; perder o token só impede o próximo `apply`.
+- Com o provider `vercel` no mesmo Terraform, todo `plan` ou `apply`, de qualquer fase, passa a exigir `VERCEL_API_TOKEN` na sessão (refresh do projeto e leitura do data source do domínio), mesmo quando a mudança não toca no admin.
