@@ -15,12 +15,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    // O script marca o <html> com a dica de sessão antes da pintura; o atributo não vem do servidor.
+    // O atributo `data-session` do <html> não vem do servidor: o script o põe antes da pintura.
     <html lang="pt-BR" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: SESSION_ATTR_SCRIPT }} />
-      </head>
       <body>
+        {/* Síncrono e antes do header: roda antes de ele ser pintado. Fica fora do <head> porque
+            scripts injetados lá (Cypress, extensões do navegador) quebram a hidratação (#418). */}
+        <script dangerouslySetInnerHTML={{ __html: SESSION_ATTR_SCRIPT }} />
         <header className="site-header">
           <Link href="/">zerocast</Link>
           <AccountMenu />
