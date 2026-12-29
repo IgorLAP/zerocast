@@ -64,6 +64,13 @@ describe('Shell', () => {
     expect(screen.getByText(BANNER)).toBeTruthy();
   });
 
+  it('faixa dentro de um landmark (axe: region)', async () => {
+    await render('demo_admin');
+    const aside = screen.getByRole('complementary', { name: 'Modo demonstração' });
+
+    expect(within(aside).getByRole('note').textContent?.trim()).toBe(BANNER);
+  });
+
   it.each(['admin', 'user'] as const)('sem faixa para %s', async (role) => {
     await render(role);
 
