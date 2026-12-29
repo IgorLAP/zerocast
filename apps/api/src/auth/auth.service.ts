@@ -288,6 +288,30 @@ export class AuthService implements OnModuleInit {
     await this.db.delete(users).where(eq(users.id, user.id));
   }
 
+  /**
+   * Liga (`on`) ou desliga o modo demonstração. O `UPDATE` filtra pelo papel de origem, então um
+   * `admin` nunca é tocado, nem em corrida; os outros papéis ficam como estão. Devolve o `Me` com o
+   * papel lido do banco depois da troca.
+   */
+  async setDemoAdmin(user: SessionUser, on: boolean): Promise<Me> {
+    if (on && user.role === 'user' && !user.emailConfirmed) {
+      throw new ForbiddenException({
+        code: 'email_not_confirmed',
+        message: 'Confirme seu e-mail para ver o painel admin.',
+      });
+    }
+    const [from, to] = on ? (['user', 'demo_admin'] as const) : (['demo_admin', 'user'] as const);
+    await this.db
+      .update(users)
+      .set({ role: to })
+      .where(and(eq(users.id, user.id), eq(users.role, from)));
+    const [row] = await this.db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, user.id));
+    return toMe({ ...user, role: row?.role ?? user.role });
+  }
+
   private async startSession(userId: string): Promise<AuthResult> {
     const [row] = await this.db.select().from(users).where(eq(users.id, userId));
     const session = await this.sessions.create(userId);

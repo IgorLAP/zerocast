@@ -6,6 +6,7 @@ import {
   HttpCode,
   Inject,
   Param,
+  Post,
   Put,
   Res,
   UseGuards,
@@ -47,6 +48,17 @@ export class MeController {
   ): Promise<void> {
     await this.auth.deleteAccount(user, body.password);
     clearSessionCookies(res, this.env);
+  }
+
+  @Post('demo-admin')
+  @HttpCode(200)
+  enterDemoAdmin(@CurrentUser() user: SessionUser): Promise<Me> {
+    return this.auth.setDemoAdmin(user, true);
+  }
+
+  @Delete('demo-admin')
+  leaveDemoAdmin(@CurrentUser() user: SessionUser): Promise<Me> {
+    return this.auth.setDemoAdmin(user, false);
   }
 
   @Get('progress')
