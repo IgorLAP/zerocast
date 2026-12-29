@@ -22,6 +22,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/catalog/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/design-system/tsconfig.lib.json"
     },
     {

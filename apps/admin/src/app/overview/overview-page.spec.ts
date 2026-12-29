@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { screen } from '@testing-library/dom';
 import type { AdminOverview, Me } from '@zerocast/contracts';
 import { ApiClient, ApiError } from '../core/api';
+import { ACTIVE_INTERVAL_MS, IDLE_INTERVAL_MS } from '../core/live-poll';
 import { SessionService } from '../core/session';
 import { toastError } from '../core/toast';
 import { OverviewPage } from './overview-page';
@@ -74,7 +75,13 @@ describe('OverviewPage', () => {
     });
     const fixture = TestBed.createComponent(OverviewPage);
     document.body.append(fixture.nativeElement as HTMLElement);
-    await fixture.whenStable();
+    // Com timers falsos o `whenStable` não termina: avança o relógio e desenha à mão.
+    if (vi.isFakeTimers()) {
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+    } else {
+      await fixture.whenStable();
+    }
     return fixture;
   }
 
@@ -93,7 +100,10 @@ describe('OverviewPage', () => {
     post = vi.fn();
   });
 
-  afterEach(() => document.body.replaceChildren());
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.useRealTimers();
+  });
 
   it('mostra o carregamento enquanto o overview não chega', async () => {
     get.mockReturnValue(new Promise(() => undefined));
@@ -274,5 +284,49 @@ describe('OverviewPage', () => {
     expect(get).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Requisições da Lambda')).toBeTruthy();
+  });
+
+  it('fila agora ao vivo: com run ativo a cada 1500 ms, sem run ativo a cada 30 s', async () => {
+    vi.useFakeTimers();
+    get
+      .mockResolvedValueOnce(overview())
+      .mockResolvedValue(overview({ runs: { active: 0, today: 8 } }));
+    const fixture = await render();
+    expect(get).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(ACTIVE_INTERVAL_MS);
+    expect(get).toHaveBeenCalledTimes(2);
+    fixture.detectChanges();
+    expect(screen.getByText('0 em andamento · 8 hoje')).toBeTruthy();
+    // A atualização não volta para o spinner.
+    expect(document.querySelector('.zc-loading')).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(ACTIVE_INTERVAL_MS);
+    expect(get).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(IDLE_INTERVAL_MS);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('falha numa atualização mantém os dados e mostra o aviso', async () => {
+    vi.useFakeTimers();
+    get
+      .mockResolvedValueOnce(overview())
+      .mockRejectedValueOnce(new ApiError(0, 'unknown', 'Sem conexão.'));
+    const fixture = await render();
+    await vi.advanceTimersByTimeAsync(ACTIVE_INTERVAL_MS);
+    fixture.detectChanges();
+
+    expect(screen.getByRole('alert').textContent).toContain('Sem conexão.');
+    expect(screen.getByText('2 em andamento · 7 hoje')).toBeTruthy();
+  });
+
+  it('ao sair da tela, para de buscar', async () => {
+    vi.useFakeTimers();
+    get.mockResolvedValue(overview());
+    const fixture = await render();
+
+    fixture.destroy();
+    await vi.advanceTimersByTimeAsync(IDLE_INTERVAL_MS);
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });

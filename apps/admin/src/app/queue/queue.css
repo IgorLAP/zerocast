@@ -1,0 +1,12 @@
+.admin-queue__scroll {
+  overflow-x: auto;
+}
+
+.admin-xray__reason {
+  display: block;
+}
+
+.admin-xray__timeline {
+  padding-inline-start: var(--zc-space-5);
+  font-variant-numeric: tabular-nums;
+}

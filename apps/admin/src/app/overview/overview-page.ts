@@ -2,6 +2,7 @@ import {
   Component,
   computed,
   CUSTOM_ELEMENTS_SCHEMA,
+  DestroyRef,
   type ElementRef,
   inject,
   type OnInit,
@@ -13,6 +14,7 @@ import type { AdminOverview } from '@zerocast/contracts';
 // Só o tipo: o módulo dos Web Components é carregado por `import()` no main.ts.
 import type { ZcConfirm } from '@zerocast/design-system/elements';
 import { ApiClient, errorMessage } from '../core/api';
+import { livePoll } from '../core/live-poll';
 import { toastError } from '../core/toast';
 import {
   formatDateTime,
@@ -33,6 +35,8 @@ import { WriteButton } from '../shared/write-button';
 })
 export class OverviewPage implements OnInit {
   private readonly api = inject(ApiClient);
+  private readonly destroyRef = inject(DestroyRef);
+  private poll: { stop(): void } | undefined;
   private readonly confirm = viewChild<ElementRef<ZcConfirm>>('confirm');
 
   protected readonly overview = signal<AdminOverview | null>(null);
@@ -61,17 +65,32 @@ export class OverviewPage implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.load();
+    this.destroyRef.onDestroy(() => this.poll?.stop());
+    this.start();
   }
 
-  /** Primeira carga e "Tentar novamente": spinner e, na falha, a mensagem na tela. */
-  protected async load(): Promise<void> {
-    this.loading.set(true);
-    this.loadError.set(null);
+  /** "Tentar novamente": recomeça o ciclo, com busca na hora (spinner só sem dados). */
+  protected load(): void {
+    if (this.overview() === null) this.loading.set(true);
+    this.start();
+  }
+
+  /** O bloco "Fila agora" fica ao vivo: o ciclo do `livePoll` (§5.4) busca o overview inteiro. */
+  private start(): void {
+    this.poll?.stop();
+    this.poll = livePoll(() => this.fetchOnce());
+  }
+
+  /** Erro com dados na tela: eles ficam, com o aviso acima; o ciclo tenta de novo em 30 s. */
+  private async fetchOnce(): Promise<boolean> {
     try {
-      this.overview.set(await this.api.get<AdminOverview>('/admin/overview'));
+      const overview = await this.api.get<AdminOverview>('/admin/overview');
+      this.overview.set(overview);
+      this.loadError.set(null);
+      return overview.runs.active > 0;
     } catch (error) {
       this.loadError.set(errorMessage(error));
+      throw error;
     } finally {
       this.loading.set(false);
     }

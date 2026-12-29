@@ -1,0 +1,56 @@
+<h1>Fila</h1>
+
+@if (loading()) {
+  <p class="zc-loading" role="status" aria-busy="true">
+    <span class="zc-spinner" aria-hidden="true"></span>
+    <span class="zc-visually-hidden">Carregando…</span>
+  </p>
+} @else {
+  @if (loadError(); as message) {
+    <p role="alert">{{ message }}</p>
+    <button type="button" class="zc-button" (click)="retry()">Tentar novamente</button>
+  }
+  @if (runs(); as list) {
+    @if (list.length === 0) {
+      <p class="zc-muted">Nenhuma conversão nas últimas 24 horas.</p>
+    } @else {
+      <div class="admin-queue__scroll">
+        <table class="zc-table">
+          <caption class="zc-visually-hidden">
+            Conversões das últimas 24 horas, da mais nova para a mais antiga
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Conta</th>
+              <th scope="col">Clipe</th>
+              <th scope="col">Status</th>
+              <th scope="col">Qualidades</th>
+              <th scope="col">Criado em</th>
+              <th scope="col">Falha</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (run of list; track run.id) {
+              <tr>
+                <td>{{ run.accountEmail }}</td>
+                <td>
+                  <a [routerLink]="['/fila', run.id]">{{ clipTitle(run.clipSlug) }}</a>
+                </td>
+                <td>
+                  <zc-status
+                    [attr.status]="run.status"
+                    [attr.label]="runLabel(run)"
+                    [attr.started-at]="isActiveRun(run) ? run.createdAt : null"
+                  ></zc-status>
+                </td>
+                <td>{{ doneCount(run) }}/{{ run.renditions.length }}</td>
+                <td>{{ formatDateTime(run.createdAt) }}</td>
+                <td>{{ run.error ?? empty }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

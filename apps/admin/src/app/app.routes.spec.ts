@@ -17,7 +17,15 @@ async function start(role: Me['role']) {
   TestBed.configureTestingModule({
     providers: [
       ...appConfig.providers,
-      { provide: ApiClient, useValue: { get: vi.fn().mockResolvedValue(me(role)) } },
+      {
+        provide: ApiClient,
+        // Só a sessão responde; as telas ficam carregando (o conteúdo é testado em cada uma).
+        useValue: {
+          get: vi.fn((path: string) =>
+            path === '/me' ? Promise.resolve(me(role)) : new Promise(() => undefined),
+          ),
+        },
+      },
     ],
   });
   return RouterTestingHarness.create();
