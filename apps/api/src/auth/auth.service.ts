@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ForbiddenException,
   Inject,
@@ -229,7 +230,13 @@ export class AuthService implements OnModuleInit {
     await this.rateLimit.hit(`resend:user:${user.id}`, 3, HOUR);
     const token = await this.insertToken(this.db, user.id, 'confirm_email', CONFIRM_TTL_MS);
     // Só depois do envio os links anteriores deixam de valer; se falhar, o antigo continua.
-    if (!(await this.trySendConfirmation(user.email, token))) return;
+    if (!(await this.trySendConfirmation(user.email, token))) {
+      await this.db.delete(emailTokens).where(eq(emailTokens.tokenHash, hashToken(token)));
+      throw new BadGatewayException({
+        code: 'email_send_failed',
+        message: 'Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.',
+      });
+    }
     await this.db
       .delete(emailTokens)
       .where(

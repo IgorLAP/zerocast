@@ -12,6 +12,7 @@ export type ApiErrorCode =
   | 'run_in_progress'
   | 'daily_quota'
   | 'worker_unavailable'
+  | 'email_send_failed'
   | 'internal';
 
 /** `message` em pt-BR, pronta para exibir. */
