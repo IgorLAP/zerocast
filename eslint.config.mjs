@@ -19,6 +19,9 @@ export default tseslint.config(
           enforceBuildableLibDependency: true,
           allow: [],
           depConstraints: [{ sourceTag: '*', onlyDependOnLibsWithTags: ['*'] }],
+          // O CSS do Design System é importado estático; os Web Components (`/elements`), por
+          // `import()` depois da hidratação. As duas coisas convivem de propósito.
+          checkDynamicDependenciesExceptions: ['@zerocast/design-system/*'],
         },
       ],
     },

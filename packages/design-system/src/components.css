@@ -116,3 +116,74 @@
   text-align: left;
   vertical-align: top;
 }
+
+/* Status com cronômetro: `<zc-status>` (Web Component, Light DOM) */
+zc-status {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Com o cronômetro, reserva a largura do tempo para a célula não pular quando ele aparece. */
+zc-status[started-at] {
+  min-inline-size: 5ch;
+}
+
+.zc-status__time {
+  color: var(--zc-color-text-muted);
+}
+
+/* Avisos passageiros: `<zc-toaster>` (Web Component, Light DOM) */
+zc-toaster {
+  position: fixed;
+  inset-inline-end: var(--zc-space-4);
+  inset-block-end: var(--zc-space-4);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--zc-space-2);
+  max-inline-size: min(24rem, calc(100vw - 2 * var(--zc-space-4)));
+  /* A área vazia não bloqueia cliques na página; os toasts sim. */
+  pointer-events: none;
+}
+
+.zc-toaster__region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zc-space-2);
+}
+
+.zc-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--zc-space-3);
+  padding: var(--zc-space-3) var(--zc-space-4);
+  border: 1px solid var(--zc-color-text-muted);
+  border-left-width: 4px;
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-surface);
+  color: var(--zc-color-text);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.35);
+  pointer-events: auto;
+}
+
+.zc-toast--error {
+  border-left-color: var(--zc-color-focus);
+}
+
+.zc-toast--info {
+  border-left-color: var(--zc-color-accent);
+}
+
+.zc-toast__message {
+  flex: 1;
+  margin: 0;
+}
+
+/* Antes da definição (o JavaScript carrega depois da hidratação), nada ocupa espaço nem pula. */
+zc-toaster:not(:defined) {
+  display: none;
+}
+
+zc-status:not(:defined) {
+  visibility: hidden;
+}

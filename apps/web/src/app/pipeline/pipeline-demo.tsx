@@ -10,6 +10,7 @@ import { createPipelineRun, fetchPipelineRuns, fetchPipelineStatus } from '../..
 import { errorMessage, hasCode, isUnauthenticated } from '../../lib/error-message';
 import { mediaUrl } from '../../lib/media-url';
 import { hasSessionHint } from '../../lib/session-hint';
+import { toastError } from '../../lib/toast';
 import { mergeRuns, RunHistory } from './run-history';
 import { RunXray, runLabel } from './run-xray';
 import { isActiveRun, usePipelineRun } from './use-pipeline-run';
@@ -59,9 +60,7 @@ export function PipelineDemo() {
   /** Run acompanhado por polling: o ativo da conta (no máximo um), escolhido ou não. */
   const [runId, setRunId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [convertError, setConvertError] = useState<string | null>(null);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
-  const [resendError, setResendError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const tracked = usePipelineRun(runId);
   const { run } = tracked;
@@ -131,7 +130,6 @@ export function PipelineDemo() {
 
   async function convert(clipSlug: string) {
     setBusy(true);
-    setConvertError(null);
     try {
       const created = await createPipelineRun(clipSlug);
       // Recém-criado, o run está ativo mesmo que a primeira consulta já o encontre pronto.
@@ -154,7 +152,7 @@ export function PipelineDemo() {
       else if (hasCode(e, 'daily_quota')) setStatus((s) => ({ ...s, dailyRemaining: 0 }));
       else if (hasCode(e, 'account_daily_quota')) setStatus((s) => ({ ...s, accountRemaining: 0 }));
       else if (hasCode(e, 'clip_already_converted')) setStatus((s) => withConverted(s, clipSlug));
-      else setConvertError(errorMessage(e));
+      else toastError(e);
     } finally {
       setBusy(false);
     }
@@ -162,12 +160,11 @@ export function PipelineDemo() {
 
   async function resend() {
     setResending(true);
-    setResendError(null);
     try {
       await apiFetch('/auth/resend-confirmation', { method: 'POST' });
       setResendMessage('Enviamos um novo link de confirmação.');
     } catch (e) {
-      setResendError(errorMessage(e));
+      toastError(e);
     } finally {
       setResending(false);
     }
@@ -230,11 +227,6 @@ export function PipelineDemo() {
           </button>
         )}
         {resendMessage && <p role="status">{resendMessage}</p>}
-        {resendError && (
-          <p role="alert" className="zc-form-error">
-            {resendError}
-          </p>
-        )}
       </div>
     );
   }
@@ -307,11 +299,6 @@ export function PipelineDemo() {
             </li>
           ))}
         </ul>
-      )}
-      {convertError && (
-        <p role="alert" className="zc-form-error">
-          {convertError}
-        </p>
       )}
       {tracked.error && (
         <p role="alert" className="zc-form-error">

@@ -8,6 +8,8 @@ vi.mock('../../lib/session-hint', () => ({ hasSessionHint: mock.hasSessionHint }
 vi.mock('../../components/player/video-player', () => ({
   VideoPlayer: () => <div data-testid="player" />,
 }));
+const toast = vi.hoisted(() => ({ toastError: vi.fn(), showToast: vi.fn() }));
+vi.mock('../../lib/toast', () => toast);
 
 import { PipelineDemo } from './pipeline-demo';
 import { runTime } from './run-history';
@@ -90,6 +92,7 @@ async function convertButton(index: number): Promise<HTMLElement> {
 describe('PipelineDemo', () => {
   beforeEach(() => {
     mock.apiFetch.mockReset();
+    toast.toastError.mockReset();
     mock.hasSessionHint.mockReturnValue(true);
     vi.stubEnv('NEXT_PUBLIC_MEDIA_BASE_URL', 'https://m.ex');
   });
@@ -131,13 +134,16 @@ describe('PipelineDemo', () => {
     expect(mock.apiFetch).toHaveBeenCalledWith('/auth/resend-confirmation', { method: 'POST' });
   });
 
-  it('falha no reenvio mostra a mensagem da API', async () => {
+  it('falha no reenvio vira toast, não alerta inline', async () => {
     serve({ me: { ...me, emailConfirmed: false } });
     render(<PipelineDemo />);
     const button = await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' });
-    mock.apiFetch.mockRejectedValueOnce({ status: 429, code: 'rate_limited', message: 'Calma.' });
+    const error = { status: 429, code: 'rate_limited', message: 'Calma.' };
+    mock.apiFetch.mockRejectedValueOnce(error);
     fireEvent.click(button);
-    expect((await screen.findByRole('alert')).textContent).toBe('Calma.');
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith(error));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('confirmado vê os 3 clipes, cada um com o botão Converter', async () => {
@@ -287,7 +293,8 @@ describe('PipelineDemo', () => {
     serve({ list: [runView('r0')], runs: { r0: runView('r0') } });
     render(<PipelineDemo />);
     expect(await screen.findByRole('rowheader', { name: '360p' })).toBeTruthy();
-    expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r0');
+    // O polling começa num efeito passivo, que pode rodar depois do commit que mostra a linha.
+    await waitFor(() => expect(mock.apiFetch).toHaveBeenCalledWith('/pipeline/runs/r0'));
     expect(screen.queryByText('Sprite Fright (clipe)')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Converter/ })).toBeNull();
   });
@@ -477,11 +484,13 @@ describe('PipelineDemo', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('outro erro no POST aparece em role=alert e libera os botões', async () => {
-    serve({ post: { status: 502, code: 'worker_unavailable', message: 'Conversor fora do ar.' } });
+  it('outro erro no POST vira toast, não alerta inline, e libera os botões', async () => {
+    const error = { status: 502, code: 'worker_unavailable', message: 'Conversor fora do ar.' };
+    serve({ post: error });
     render(<PipelineDemo />);
     fireEvent.click(await convertButton(0));
-    expect((await screen.findByRole('alert')).textContent).toBe('Conversor fora do ar.');
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith(error));
+    expect(screen.queryByRole('alert')).toBeNull();
     for (const button of screen.getAllByRole('button', { name: /^Converter/ })) {
       expect((button as HTMLButtonElement).disabled).toBe(false);
     }

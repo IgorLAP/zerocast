@@ -5,6 +5,7 @@ import type { PipelineRenditionView, PipelineRunView } from '@zerocast/contracts
 import { ClipCredit } from '../../components/clip-credit';
 import { VideoPlayer } from '../../components/player/video-player';
 import { mediaUrl } from '../../lib/media-url';
+import { isActiveRun } from './use-pipeline-run';
 
 const EXPIRED_NOTICE = 'O vídeo convertido foi apagado; converta de novo para assistir.';
 
@@ -91,6 +92,7 @@ export function RunXray({ run }: { run: PipelineRunView }) {
     run.status === 'ready' && run.readyAt
       ? Date.parse(run.readyAt) - Date.parse(run.createdAt)
       : null;
+  const active = isActiveRun(run);
   const masterUrlPath = run.status === 'ready' && !run.expired ? run.masterUrlPath : null;
 
   return (
@@ -124,7 +126,14 @@ export function RunXray({ run }: { run: PipelineRunView }) {
                   {r.error && <span className="zc-muted xray-reason">{r.error}</span>}
                 </td>
                 <td>{seconds(r.queuedMs)}</td>
-                <td>{seconds(r.durationMs)}</td>
+                <td>
+                  {/* Convertendo: o cronômetro corre; ao terminar, fica a duração medida. */}
+                  {r.status === 'processing' && r.startedAt ? (
+                    <zc-status status="processing" started-at={r.startedAt} />
+                  ) : (
+                    seconds(r.durationMs)
+                  )}
+                </td>
                 <td>{size(r.outputBytes)}</td>
                 <td>{r.segmentCount === null ? EMPTY : r.segmentCount}</td>
               </tr>
@@ -138,6 +147,11 @@ export function RunXray({ run }: { run: PipelineRunView }) {
         ))}
       </ol>
       {totalMs !== null && <p>Tempo total: {seconds(totalMs)}</p>}
+      {active && (
+        <p>
+          Tempo total: <zc-status status={run.status} started-at={run.createdAt} />
+        </p>
+      )}
       {run.status === 'ready' && run.expired && <p className="zc-muted">{EXPIRED_NOTICE}</p>}
       {masterUrlPath && (
         <VideoPlayer

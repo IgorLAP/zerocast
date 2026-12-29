@@ -14,6 +14,8 @@ vi.mock('../../lib/session-hint', () => ({
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+const toast = vi.hoisted(() => ({ toastError: vi.fn(), showToast: vi.fn() }));
+vi.mock('../../lib/toast', () => toast);
 
 import { AccountPage } from './account-page';
 
@@ -22,6 +24,7 @@ const me = { id: '1', email: 'ana@example.com', role: 'user', emailConfirmed: tr
 describe('AccountPage', () => {
   beforeEach(() => {
     mock.apiFetch.mockReset();
+    toast.toastError.mockReset();
     router.replace.mockReset();
     mock.clearSessionHint.mockReset();
     mock.hasSessionHint.mockReturnValue(true);
@@ -72,12 +75,16 @@ describe('AccountPage', () => {
     expect(mock.apiFetch).toHaveBeenLastCalledWith('/auth/resend-confirmation', { method: 'POST' });
   });
 
-  it('falha no reenvio mostra a mensagem da API', async () => {
+  it('falha no reenvio vira toast, não alerta inline', async () => {
+    const error = { status: 429, code: 'rate_limited', message: 'Calma.' };
     mock.apiFetch.mockResolvedValueOnce({ ...me, emailConfirmed: false });
-    mock.apiFetch.mockRejectedValueOnce({ status: 429, code: 'rate_limited', message: 'Calma.' });
+    mock.apiFetch.mockRejectedValueOnce(error);
     render(<AccountPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Calma.');
+    const button = await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' });
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith(error));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 
   async function openDelete(): Promise<HTMLButtonElement> {

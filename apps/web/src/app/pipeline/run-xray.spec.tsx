@@ -127,6 +127,80 @@ describe('RunXray', () => {
     expect(within(rowOf('480p')).getByText('Convertendo')).toBeTruthy();
     expect(within(rowOf('1080p')).getByText('Na fila')).toBeTruthy();
     expect(screen.queryByTestId('player')).toBeNull();
+  });
+
+  it('qualidade convertendo: cronômetro <zc-status> desde o início, sem fim', () => {
+    render(
+      <RunXray
+        run={run({
+          status: 'processing',
+          readyAt: null,
+          masterUrlPath: null,
+          renditions: [
+            rendition('360p'),
+            rendition('480p', {
+              status: 'processing',
+              startedAt: '2026-12-19T10:00:01.000Z',
+              finishedAt: null,
+              durationMs: null,
+              outputBytes: null,
+              segmentCount: null,
+            }),
+          ],
+        })}
+      />,
+    );
+    const timer = rowOf('480p').querySelector('zc-status');
+    expect(timer?.getAttribute('started-at')).toBe('2026-12-19T10:00:01.000Z');
+    expect(timer?.hasAttribute('finished-at')).toBe(false);
+    // A concluída mostra a duração medida, fixa.
+    expect(rowOf('360p').querySelector('zc-status')).toBeNull();
+    expect(within(rowOf('360p')).getByText('12,3 s')).toBeTruthy();
+  });
+
+  it('qualidade que falhou sem fim registrado não deixa cronômetro correndo', () => {
+    render(
+      <RunXray
+        run={run({
+          status: 'processing',
+          readyAt: null,
+          masterUrlPath: null,
+          renditions: [
+            rendition('360p', { status: 'failed', finishedAt: null, durationMs: null, error: 'x' }),
+          ],
+        })}
+      />,
+    );
+    expect(rowOf('360p').querySelector('zc-status')).toBeNull();
+  });
+
+  it('qualidade na fila não tem cronômetro de conversão', () => {
+    render(
+      <RunXray
+        run={run({
+          status: 'queued',
+          readyAt: null,
+          masterUrlPath: null,
+          renditions: [rendition('360p', { status: 'queued', startedAt: null, finishedAt: null })],
+        })}
+      />,
+    );
+    expect(rowOf('360p').querySelector('zc-status')).toBeNull();
+  });
+
+  it.each(['queued', 'processing'] as const)(
+    'run %s: tempo total corre num <zc-status> desde a criação',
+    (status) => {
+      render(<RunXray run={run({ status, readyAt: null, masterUrlPath: null })} />);
+      const total = screen.getByText(/Tempo total/);
+      const timer = total.querySelector('zc-status');
+      expect(timer?.getAttribute('started-at')).toBe('2026-12-19T10:00:00.000Z');
+      expect(timer?.hasAttribute('finished-at')).toBe(false);
+    },
+  );
+
+  it('run que falhou não mostra tempo total', () => {
+    render(<RunXray run={run({ status: 'failed', readyAt: null, masterUrlPath: null })} />);
     expect(screen.queryByText(/Tempo total/)).toBeNull();
   });
 

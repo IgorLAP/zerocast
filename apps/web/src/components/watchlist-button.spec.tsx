@@ -7,6 +7,8 @@ vi.mock('../lib/session-hint', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/session-hint')>()),
   hasSessionHint: mock.hasSessionHint,
 }));
+const toast = vi.hoisted(() => ({ toastError: vi.fn(), showToast: vi.fn() }));
+vi.mock('../lib/toast', () => toast);
 
 import { WatchlistButton } from './watchlist-button';
 
@@ -16,6 +18,7 @@ describe('WatchlistButton', () => {
   beforeEach(() => {
     mock.apiFetch.mockReset();
     mock.hasSessionHint.mockReset();
+    toast.toastError.mockReset();
     mock.hasSessionHint.mockReturnValue(true);
   });
   afterEach(cleanup);
@@ -43,20 +46,16 @@ describe('WatchlistButton', () => {
     expect(mock.apiFetch).toHaveBeenCalledWith('/me/list/sintel', { method: 'DELETE' });
   });
 
-  it('desabilita com aria-busy durante a requisição e limpa o erro no sucesso', async () => {
+  it('desabilita com aria-busy durante a requisição', async () => {
     let finish: () => void = () => undefined;
     mock.apiFetch
       .mockResolvedValueOnce([])
-      .mockRejectedValueOnce(new Error('x'))
       .mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
     render(<WatchlistButton filmSlug="sintel" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Adicionar à minha lista' }));
-    await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar à minha lista' }));
     const busy = await screen.findByRole('button', { name: 'Remover da minha lista' });
     expect((busy as HTMLButtonElement).disabled).toBe(true);
     expect(busy.getAttribute('aria-busy')).toBe('true');
-    expect(screen.queryByRole('alert')).toBeNull();
     finish();
     await waitFor(() => expect((busy as HTMLButtonElement).disabled).toBe(false));
   });
@@ -67,11 +66,13 @@ describe('WatchlistButton', () => {
     expect(await screen.findByRole('button', { name: 'Remover da minha lista' })).toBeTruthy();
   });
 
-  it('falha volta ao estado anterior e mostra mensagem curta', async () => {
-    mock.apiFetch.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('x'));
+  it('falha volta ao estado anterior e vira toast, não alerta inline', async () => {
+    const error = new Error('x');
+    mock.apiFetch.mockResolvedValueOnce([]).mockRejectedValueOnce(error);
     render(<WatchlistButton filmSlug="sintel" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Adicionar à minha lista' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/lista/));
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith(error));
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Adicionar à minha lista' }).getAttribute('aria-pressed'),
     ).toBe('false');

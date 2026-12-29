@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { apiFetch } from '../../lib/api/client';
 import { errorMessage, isUnauthenticated } from '../../lib/error-message';
+import { toastError } from '../../lib/toast';
 import { announceSessionChange, clearSessionHint, hasSessionHint } from '../../lib/session-hint';
 
 const LOGIN_REDIRECT = '/entrar?next=/conta';
@@ -15,7 +16,6 @@ export function AccountPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
-  const [resendError, setResendError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
@@ -35,12 +35,11 @@ export function AccountPage() {
 
   async function resend() {
     setResending(true);
-    setResendError(null);
     try {
       await apiFetch('/auth/resend-confirmation', { method: 'POST' });
       setResendMessage('Enviamos um novo link de confirmação.');
     } catch (e) {
-      setResendError(errorMessage(e));
+      toastError(e);
     } finally {
       setResending(false);
     }
@@ -96,11 +95,6 @@ export function AccountPage() {
         </button>
       )}
       {resendMessage && <p role="status">{resendMessage}</p>}
-      {resendError && (
-        <p role="alert" className="zc-form-error">
-          {resendError}
-        </p>
-      )}
       <p>
         <Link href="/pipeline">Ver o pipeline em ação</Link>
       </p>

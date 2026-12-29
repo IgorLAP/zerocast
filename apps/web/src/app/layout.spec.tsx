@@ -15,6 +15,11 @@ describe('layout raiz', () => {
     expect(html).toContain('<main>conteúdo</main>');
   });
 
+  it('tem o <zc-toaster> no body, fora do <main>', () => {
+    const html = renderToStaticMarkup(<RootLayout>conteúdo</RootLayout>);
+    expect(html).toMatch(/<\/main><zc-toaster><\/zc-toaster><\/body>/);
+  });
+
   it('tem template de título', () => {
     expect(metadata.title).toMatchObject({ template: '%s · zerocast' });
   });
