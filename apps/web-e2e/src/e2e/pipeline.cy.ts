@@ -34,7 +34,7 @@ describe('Demonstração do pipeline', () => {
     cy.get('.clip-list img')
       .should('have.length', 3)
       .first()
-      .should('have.attr', 'src', 'http://localhost:4400/catalog/big-buck-bunny/poster.jpg');
+      .should('have.attr', 'src', 'http://localhost:4400/demo/posters/sprite-fright-clip.jpg');
     cy.injectAxe();
     cy.checkA11y();
 
@@ -57,7 +57,7 @@ describe('Demonstração do pipeline', () => {
     cy.get('button[aria-label^="Converter "]').should('have.length', 2);
     cy.contains('button', 'Convertido hoje')
       .should('be.disabled')
-      .and('have.attr', 'aria-label', 'Big Buck Bunny (clipe): convertido hoje');
+      .and('have.attr', 'aria-label', 'Sprite Fright (clipe): convertido hoje');
     cy.contains('Você ainda tem 2 conversões hoje.').should('exist');
     // A URL do master é sintética: basta o player existir, sem tocar
     cy.get('[data-testid=player]').should('exist');
@@ -66,23 +66,23 @@ describe('Demonstração do pipeline', () => {
       .should('have.length', 1)
       .first()
       .should('have.attr', 'aria-current', 'true')
-      .and('contain', 'Big Buck Bunny (clipe)')
+      .and('contain', 'Sprite Fright (clipe)')
       .and('contain', 'Pronto');
     cy.checkA11y();
 
     // Segunda conversão: entra no topo do histórico, já escolhida
-    cy.get('button[aria-label="Converter Sintel (clipe)"]').click();
+    cy.get('button[aria-label="Converter Spring (clipe)"]').click();
     // O raio-x troca para a nova antes de esperar o "Pronto" (o da anterior ainda está na tela)
-    cy.get('#xray-title').should('have.text', 'Sintel (clipe)');
+    cy.get('#xray-title').should('have.text', 'Spring (clipe)');
     cy.contains('[role=status]', 'Estado da conversão: Pronto', { timeout: 30000 }).should('exist');
     cy.get('section[aria-labelledby=run-history-title] button').as('history');
     cy.get('@history').should('have.length', 2);
-    cy.get('@history').eq(0).should('contain', 'Sintel (clipe)').and('have.attr', 'aria-current');
+    cy.get('@history').eq(0).should('contain', 'Spring (clipe)').and('have.attr', 'aria-current');
     cy.get('@history').eq(1).should('not.have.attr', 'aria-current');
 
     // Escolher a anterior leva o raio-x e o player de volta para ela
     cy.get('@history').eq(1).click();
-    cy.get('#xray-title').should('have.text', 'Big Buck Bunny (clipe)');
+    cy.get('#xray-title').should('have.text', 'Sprite Fright (clipe)');
     cy.get('@history').eq(1).should('have.attr', 'aria-current', 'true');
     cy.get('@history').eq(0).should('not.have.attr', 'aria-current');
     cy.get('[data-testid=player]').should('exist');

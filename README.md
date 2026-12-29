@@ -147,6 +147,10 @@ Os projetos ficam em `apps/`, `packages/` e `tools/`; o escopo dos pacotes é `@
 - [0016 Trava mínima de custo](docs/adr/0016-trava-minima-de-custo.md)
 - [0017 Design System híbrido: classes CSS e Web Components em Lit](docs/adr/0017-design-system-hibrido.md)
 
+## Design System
+
+Tokens e primitivos em CSS, Web Components em Lit, consumidos por React e, na 4b, Angular. A decisão está no [ADR 0017](docs/adr/0017-design-system-hibrido.md).
+
 ## Créditos
 
 Os filmes são obras da Blender Foundation licenciadas sob Creative Commons Attribution 3.0; a atribuição aparece na página de cada filme.
