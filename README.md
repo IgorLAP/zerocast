@@ -108,6 +108,8 @@ NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4400 NEXT_PUBLIC_API_BASE_URL=http:/
 
 `NEXT_PUBLIC_MEDIA_BASE_URL` é a URL base da mídia e `NEXT_PUBLIC_API_BASE_URL` a da API, ambas sem barra final (veja `apps/web/.env.example`; são as únicas variáveis do site). As variáveis da API estão comentadas em `apps/api/.env.example`. Para ter vídeo local, converta um filme e sirva `tools/media/out` com CORS, por exemplo `pnpm exec http-server tools/media/out -p 4400 --cors`.
 
+O `nx dev web` constrói o `packages/design-system` antes de subir e consome o `dist` dos Web Components: mudança nos elementos em Lit não tem HMR, rode `pnpm nx build design-system` e recarregue a página (o CSS do Design System vem do código-fonte e atualiza na hora).
+
 Verificações (as mesmas do CI):
 
 ```bash
@@ -149,7 +151,7 @@ Os projetos ficam em `apps/`, `packages/` e `tools/`; o escopo dos pacotes é `@
 
 ## Design System
 
-Tokens e primitivos em CSS, Web Components em Lit, consumidos por React e, na 4b, Angular. A decisão está no [ADR 0017](docs/adr/0017-design-system-hibrido.md).
+Tokens e primitivos em CSS, Web Components em Lit, consumidos por React e, na 4b, Angular. A decisão está no ADR 0017, na lista acima.
 
 ## Créditos
 

@@ -72,7 +72,7 @@ Layout escolhido pelo Igor: **painel único com abas** (mockup B da conversa de 
 - **Sem sessão ou sem papel:** sem sessão, o admin redireciona para o login do Next (`zerocast.dev/entrar`), que volta para o admin depois de entrar. Com papel `user`, mostra uma tela explicando como ativar o modo demonstração, com link para `/conta`. O admin não tem tela de login própria. Hoje o `/entrar` ignora `?next=` externo (com teste); ele passa a aceitar só a origem exata `https://admin.zerocast.dev` além dos caminhos internos, para não virar redirecionamento aberto. **[decisão do Claude]**
 
 ### 4.3 Next: toasts e backlog de UI
-- **Toasts:** o cliente da API do Next ganha um ponto único que traduz `{ code, message }` em toast (`<zc-toast>`). Erros de validação de formulário continuam inline (`role=alert`), como hoje; o toast é para falhas de ação sem campo associado. O `/auth/resend-confirmation` passa a responder erro quando o envio do e-mail falhar (hoje responde 202 e engole o erro), e o Next mostra o toast. O cadastro continua respondendo igual exista o e-mail ou não (proteção contra enumeração, spec geral §6 item 4).
+- **Toasts:** o cliente da API do Next ganha um ponto único que traduz `{ code, message }` em toast (`<zc-toaster>`). Erros de validação de formulário continuam inline (`role=alert`), como hoje; o toast é para falhas de ação sem campo associado. O `/auth/resend-confirmation` passa a responder erro quando o envio do e-mail falhar (hoje responde 202 e engole o erro), e o Next mostra o toast. O cadastro continua respondendo igual exista o e-mail ou não (proteção contra enumeração, spec geral §6 item 4).
 - **Raio-x:** cronômetro correndo em cada qualidade em conversão e no tempo total, calculado no cliente a partir de `startedAt` e corrigido a cada resposta, sem inventar progresso que o worker não informa.
 - **Texto da página `/pipeline`:** deixa explícito que é uma demonstração do funcionamento interno (fila, conversão paralela, montagem do master) e que os clipes são trechos curtos de propósito: seguros e baratos.
 - **Virada do dia UTC:** a página busca `/pipeline/status` de novo em `visibilitychange`.
@@ -97,7 +97,7 @@ Layout escolhido pelo Igor: **painel único com abas** (mockup B da conversa de 
 - **Tokens:** os atuais (`tokens.css`, CSS custom properties) continuam a base.
 - **Classes CSS dos primitivos (prefixo `zc-`):** botão, campo (rótulo, entrada, erro), tabela, aviso e layout básico. O `globals.css` do Next migra para elas. O HTML continua nativo (`<button>`, `<label>`, `<input>`), para manter a acessibilidade e os formulários como estão.
 - **Web Components em Lit**, só para componentes com comportamento usados pelos dois apps:
-  - `<zc-toast>`: região `aria-live`, fila de avisos, fechamento por tempo e por botão.
+  - `<zc-toaster>`: região `aria-live`, fila de avisos, fechamento por tempo e por botão.
   - Indicador de status de conversão (status de um run ou de uma qualidade, com o cronômetro do §4.3), usado no raio-x do Next e na fila do admin.
   - `<zc-confirm>`: diálogo de confirmação (liberar trava), sobre `<dialog>` nativo.
 - **Light DOM ou Shadow DOM:** fica com o construtor por componente, com uma regra: nada de formulário ou rótulo atravessando a fronteira do Shadow DOM. **[decisão do Claude]**
@@ -112,7 +112,7 @@ Abordagens consideradas (escolha do Igor: **híbrido**):
 | A. Só tokens e classes CSS; cada framework escreve seus wrappers | Barata e segura para SSR e formulários, mas o compartilhamento é só visual e o comportamento é escrito duas vezes | descartada como solução única; vale para os primitivos |
 | B. Tudo em Web Components | História de micro-frontend mais forte, mas flash no SSR do Next, formulário e acessibilidade difíceis com Shadow DOM e testes parciais no jsdom | descartada como solução única; vale para os componentes com comportamento |
 | C. Uma biblioteca por framework, só tokens em comum | Mais idiomática, mas duplica tudo e quase anula o Design System compartilhado | descartada |
-| **Híbrido: A para primitivos, B para componentes com comportamento** | O mesmo `<zc-toast>` roda nos dois frameworks, sem brigar com SSR nem com formulário | **escolhida** |
+| **Híbrido: A para primitivos, B para componentes com comportamento** | O mesmo `<zc-toaster>` roda nos dois frameworks, sem brigar com SSR nem com formulário | **escolhida** |
 
 ### 5.2 App admin (`apps/admin`)
 - Angular (versão atual suportada pelo plugin `@nx/angular` do workspace), SPA estática (`ng build`), sem SSR. **[decisão do Claude]**

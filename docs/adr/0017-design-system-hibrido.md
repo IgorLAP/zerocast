@@ -4,7 +4,7 @@ Status: aceita (fase 4)
 
 ## Contexto
 
-A fase 4 traz um segundo front, o admin em Angular, ao lado do site em Next (React 19). Os dois precisam da mesma cara e de alguns componentes com comportamento: o aviso (`<zc-toast>`), o indicador de status de conversão com cronômetro e o diálogo de confirmação. Até aqui o `packages/design-system` tinha só os tokens (`tokens.css`).
+A fase 4 traz um segundo front, o admin em Angular, ao lado do site em Next (React 19). Os dois precisam da mesma cara e de alguns componentes com comportamento: o aviso (`<zc-toaster>`), o indicador de status de conversão com cronômetro e o diálogo de confirmação. Até aqui o `packages/design-system` tinha só os tokens (`tokens.css`).
 
 Abordagens consideradas (spec da fase 4, §5.1):
 
@@ -13,7 +13,7 @@ Abordagens consideradas (spec da fase 4, §5.1):
 | A. Só tokens e classes CSS; cada framework escreve seus wrappers | Barata e segura para SSR e formulários, mas o compartilhamento é só visual e o comportamento é escrito duas vezes | descartada como solução única; vale para os primitivos |
 | B. Tudo em Web Components | História de micro-frontend mais forte, mas flash no SSR do Next, formulário e acessibilidade difíceis com Shadow DOM e testes parciais no jsdom | descartada como solução única; vale para os componentes com comportamento |
 | C. Uma biblioteca por framework, só tokens em comum | Mais idiomática, mas duplica tudo e quase anula o Design System compartilhado | descartada |
-| **Híbrido: A para primitivos, B para componentes com comportamento** | O mesmo `<zc-toast>` roda nos dois frameworks, sem brigar com SSR nem com formulário | **escolhida** |
+| **Híbrido: A para primitivos, B para componentes com comportamento** | O mesmo `<zc-toaster>` roda nos dois frameworks, sem brigar com SSR nem com formulário | **escolhida** |
 
 ## Decisão
 
