@@ -153,6 +153,9 @@ describe('RunXray', () => {
     const timer = rowOf('480p').querySelector('zc-status');
     expect(timer?.getAttribute('started-at')).toBe('2026-12-19T10:00:01.000Z');
     expect(timer?.hasAttribute('finished-at')).toBe(false);
+    // O tempo do cronômetro é aria-hidden: a célula diz em texto que a conversão corre.
+    const hidden = within(rowOf('480p')).getByText('em andamento');
+    expect(hidden.className).toBe('zc-visually-hidden');
     // A concluída mostra a duração medida, fixa.
     expect(rowOf('360p').querySelector('zc-status')).toBeNull();
     expect(within(rowOf('360p')).getByText('12,3 s')).toBeTruthy();
@@ -196,6 +199,8 @@ describe('RunXray', () => {
       const timer = total.querySelector('zc-status');
       expect(timer?.getAttribute('started-at')).toBe('2026-12-19T10:00:00.000Z');
       expect(timer?.hasAttribute('finished-at')).toBe(false);
+      expect(total.textContent).toBe('Tempo total: em andamento');
+      expect(within(total).getByText('em andamento').className).toBe('zc-visually-hidden');
     },
   );
 

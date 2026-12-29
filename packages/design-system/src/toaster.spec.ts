@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZcToaster } from './index.js';
+import { LIVE_REGION_DELAY_MS } from './toaster.js';
 
+/** Anexa e espera as regiões vivas estarem no DOM e prontas para anunciar. */
 async function mount(): Promise<ZcToaster> {
   const el = document.createElement('zc-toaster');
   document.body.append(el);
   await el.updateComplete;
+  vi.advanceTimersByTime(LIVE_REGION_DELAY_MS);
   return el;
 }
 
@@ -34,6 +37,41 @@ describe('<zc-toaster>', () => {
     expect(polite?.getAttribute('aria-live')).toBe('polite');
     expect(assertive?.getAttribute('aria-live')).toBe('assertive');
     expect(messages(el)).toEqual([]);
+  });
+
+  it('show() antes do primeiro render: as regiões nascem vazias e a mensagem entra depois', async () => {
+    const el = document.createElement('zc-toaster');
+    document.body.append(el);
+    el.show('cedo');
+    el.show('info cedo', { tone: 'info' });
+    await el.updateComplete;
+    const alert = el.querySelector('[role="alert"]');
+    const status = el.querySelector('[role="status"]');
+    expect(messages(alert)).toEqual([]);
+    expect(messages(status)).toEqual([]);
+
+    vi.advanceTimersByTime(LIVE_REGION_DELAY_MS);
+    await el.updateComplete;
+    expect(el.querySelector('[role="alert"]')).toBe(alert);
+    expect(messages(alert)).toEqual(['cedo']);
+    expect(messages(status)).toEqual(['info cedo']);
+    // A duração conta a partir da entrega.
+    vi.advanceTimersByTime(5999);
+    await el.updateComplete;
+    expect(messages(alert)).toEqual(['cedo']);
+  });
+
+  it('tirado da página antes de ficar pronto, entrega ao voltar', async () => {
+    const el = document.createElement('zc-toaster');
+    document.body.append(el);
+    el.show('x');
+    await el.updateComplete;
+    el.remove();
+    expect(vi.getTimerCount()).toBe(0);
+    document.body.append(el);
+    vi.advanceTimersByTime(LIVE_REGION_DELAY_MS);
+    await el.updateComplete;
+    expect(messages(el)).toEqual(['x']);
   });
 
   it('show() sem opções é erro: o texto entra na região role="alert"', async () => {

@@ -17,6 +17,11 @@ interface Toast {
 
 const DEFAULT_DURATION_MS = 6000;
 const MAX_VISIBLE = 3;
+/**
+ * Espera entre as regiões vivas entrarem no DOM e a primeira mensagem: o leitor de tela precisa
+ * registrar a região vazia antes, senão ignora o conteúdo que nasceu com ela.
+ */
+export const LIVE_REGION_DELAY_MS = 100;
 
 /**
  * Avisos passageiros (toasts) da página: `document.querySelector('zc-toaster').show('Falhou.')`.
@@ -27,22 +32,54 @@ const MAX_VISIBLE = 3;
  * inteira (os papéis `status` e `alert` são atômicos por padrão). Cada toast some depois de
  * `durationMs`, tem um botão "Fechar" e, com mais de três na tela, o mais antigo sai. Light DOM,
  * para herdar as classes `zc-*` da página.
+ *
+ * Um `show()` antes de as regiões estarem no DOM (ex.: logo depois do `define`, antes do primeiro
+ * render) fica guardado e é entregue `LIVE_REGION_DELAY_MS` depois do primeiro render.
  */
 export class ZcToaster extends LitElement {
   #toasts: Toast[] = [];
   #nextId = 0;
+  /** As regiões vivas já estão no DOM há tempo suficiente para anunciar. */
+  #live = false;
+  #early: [message: string, options: ToastOptions][] = [];
+  #liveTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected override createRenderRoot(): HTMLElement {
     return this;
   }
 
+  override connectedCallback(): void {
+    super.connectedCallback();
+    // Tirado da página antes de ficar pronto: o primeiro render já passou, agenda de novo.
+    if (this.hasUpdated) this.#scheduleLive();
+  }
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    clearTimeout(this.#liveTimer);
+    this.#liveTimer = undefined;
     for (const toast of this.#toasts) clearTimeout(toast.timer);
     this.#toasts = [];
   }
 
+  protected override firstUpdated(): void {
+    this.#scheduleLive();
+  }
+
+  #scheduleLive(): void {
+    if (this.#live) return;
+    this.#liveTimer ??= setTimeout(() => {
+      this.#liveTimer = undefined;
+      this.#live = true;
+      for (const [message, options] of this.#early.splice(0)) this.show(message, options);
+    }, LIVE_REGION_DELAY_MS);
+  }
+
   show(message: string, options: ToastOptions = {}): void {
+    if (!this.#live) {
+      this.#early.push([message, options]);
+      return;
+    }
     const id = this.#nextId++;
     const timer = setTimeout(() => this.#dismiss(id), options.durationMs ?? DEFAULT_DURATION_MS);
     this.#toasts = [...this.#toasts, { id, message, tone: options.tone ?? 'error', timer }];

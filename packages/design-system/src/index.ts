@@ -14,4 +14,4 @@ declare global {
 
 export { formatElapsed } from './elapsed.js';
 export { ZcStatus, type ZcStatusValue } from './status.js';
-export { ZcToaster, type ToastOptions } from './toaster.js';
+export { LIVE_REGION_DELAY_MS, ZcToaster, type ToastOptions } from './toaster.js';

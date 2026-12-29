@@ -27,6 +27,8 @@ const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 
 const EMPTY = '—';
+/** Texto acessível ao lado do cronômetro, cujo tempo é `aria-hidden`. */
+const RUNNING_TEXT = 'em andamento';
 
 function seconds(ms: number | null): string {
   return ms === null ? EMPTY : `${decimal.format(ms / 1000)} s`;
@@ -129,7 +131,10 @@ export function RunXray({ run }: { run: PipelineRunView }) {
                 <td>
                   {/* Convertendo: o cronômetro corre; ao terminar, fica a duração medida. */}
                   {r.status === 'processing' && r.startedAt ? (
-                    <zc-status status="processing" started-at={r.startedAt} />
+                    <>
+                      <zc-status status="processing" started-at={r.startedAt} />
+                      <span className="zc-visually-hidden">{RUNNING_TEXT}</span>
+                    </>
                   ) : (
                     seconds(r.durationMs)
                   )}
@@ -150,6 +155,7 @@ export function RunXray({ run }: { run: PipelineRunView }) {
       {active && (
         <p>
           Tempo total: <zc-status status={run.status} started-at={run.createdAt} />
+          <span className="zc-visually-hidden">{RUNNING_TEXT}</span>
         </p>
       )}
       {run.status === 'ready' && run.expired && <p className="zc-muted">{EXPIRED_NOTICE}</p>}
