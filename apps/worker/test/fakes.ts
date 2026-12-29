@@ -19,7 +19,7 @@ export function testDatabase(): { db: Database; pool: pg.Pool } {
 }
 
 /** Cria um usuário, um run do clipe `clipSlug` e as 4 renditions `queued`. */
-export async function newRun(db: Database, clipSlug = 'sintel-clip'): Promise<string> {
+export async function newRun(db: Database, clipSlug = 'spring-clip'): Promise<string> {
   const [user] = await db
     .insert(schema.users)
     .values({ email: `${crypto.randomUUID()}@x.y`, passwordHash: 'h' })

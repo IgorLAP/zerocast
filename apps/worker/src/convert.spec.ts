@@ -66,7 +66,7 @@ describe('convertRendition', () => {
     });
     expect(rendition.durationMs).toBeGreaterThan(0);
     expect(storage.ops).toEqual([
-      { op: 'download', key: 'demo/sources/sintel-clip.mp4' },
+      { op: 'download', key: 'demo/sources/spring-clip.mp4' },
       {
         op: 'uploadDir',
         prefix: `demo/runs/${runId}/720p`,
@@ -113,6 +113,13 @@ describe('convertRendition', () => {
       error: 'Falha no envio da qualidade: rede indisponível',
     });
     expect(await readdir(tmpDir)).toEqual([]);
+  });
+
+  it('clipe aposentado: um run aceito antes da troca dos clipes continua convertendo', async () => {
+    const runId = await newRun(db, 'sintel-clip');
+    await convertRendition(deps, runId, '360p');
+    expect(await getRendition(runId, '360p')).toMatchObject({ status: 'done', error: null });
+    expect(storage.ops[0]).toEqual({ op: 'download', key: 'demo/sources/sintel-clip.mp4' });
   });
 
   it('clipe fora do catálogo → failed sem baixar nada', async () => {

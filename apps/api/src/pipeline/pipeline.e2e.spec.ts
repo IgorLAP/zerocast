@@ -14,9 +14,9 @@ import { FakeWorkerInvoker, WORKER_INVOKER } from './worker-invoker.js';
 
 const ORIGIN = 'http://localhost:3000';
 const PASSWORD = 'senha-segura-123';
-const CLIP = 'sintel-clip';
-const OTHER_CLIP = 'big-buck-bunny-clip';
-const THIRD_CLIP = 'tears-of-steel-clip';
+const CLIP = 'spring-clip';
+const OTHER_CLIP = 'sprite-fright-clip';
+const THIRD_CLIP = 'cosmos-laundromat-clip';
 const ALL_RENDITIONS = ['1080p', '360p', '480p', '720p'];
 const HOUR = 3_600_000;
 
@@ -127,6 +127,14 @@ describe('pipeline de conversão', () => {
     const res = await createRun(cookie, 'nao-existe');
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ code: 'unknown_clip' });
+  });
+
+  it('clipe aposentado → 400 unknown_clip, sem criar run', async () => {
+    const { cookie } = await createUser('a@x.co');
+    const res = await createRun(cookie, 'sintel-clip');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'unknown_clip' });
+    expect(await db.select().from(pipelineRuns)).toHaveLength(0);
   });
 
   it('corpo sem clipSlug → 400', async () => {

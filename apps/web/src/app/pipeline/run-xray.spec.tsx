@@ -39,7 +39,7 @@ function rendition(
 function run(over: Partial<PipelineRunView> = {}): PipelineRunView {
   return {
     id: 'r1',
-    clipSlug: 'sintel-clip',
+    clipSlug: 'spring-clip',
     status: 'ready',
     error: null,
     createdAt: '2026-12-19T10:00:00.000Z',
@@ -122,7 +122,7 @@ describe('RunXray', () => {
       />,
     );
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByText('Sintel (clipe)')).toBeTruthy();
+    expect(screen.getByText('Spring (clipe)')).toBeTruthy();
     expect(within(rowOf('360p')).getByText('Concluída')).toBeTruthy();
     expect(within(rowOf('480p')).getByText('Convertendo')).toBeTruthy();
     expect(within(rowOf('1080p')).getByText('Na fila')).toBeTruthy();
@@ -140,8 +140,8 @@ describe('RunXray', () => {
     expect(screen.getByText('Tempo total: 42,5 s')).toBeTruthy();
     const player = screen.getByTestId('player');
     expect(player.getAttribute('data-src')).toBe('https://m.ex/m/demo-r1/master.m3u8');
-    expect(player.getAttribute('data-poster')).toBe('https://m.ex/catalog/sintel/poster.jpg');
-    expect(player.getAttribute('data-title')).toBe('Sintel (clipe)');
+    expect(player.getAttribute('data-poster')).toBe('https://m.ex/demo/posters/spring-clip.jpg');
+    expect(player.getAttribute('data-title')).toBe('Spring (clipe)');
     expect(player.getAttribute('data-film')).toBe('');
   });
 
