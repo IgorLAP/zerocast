@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildClipArgs } from './clip-args.js';
+import { buildClipArgs, buildPosterArgs } from './clip-args.js';
 
 describe('buildClipArgs', () => {
   const args = buildClipArgs('filme.mkv', 'saida.mp4', 120, 30);
@@ -27,6 +27,27 @@ describe('buildClipArgs', () => {
 
   it('grava no arquivo de saída por último, sobrescrevendo', () => {
     expect(args.at(-1)).toBe('saida.mp4');
+    expect(args).toContain('-y');
+  });
+});
+
+describe('buildPosterArgs', () => {
+  const args = buildPosterArgs('in.mp4', 30, 20, 'out.jpg');
+
+  it('busca o quadro do meio do trecho antes de -i', () => {
+    expect(args.join(' ')).toContain('-ss 40');
+    expect(args.indexOf('-ss')).toBeLessThan(args.indexOf('-i'));
+    expect(args[args.indexOf('-i') + 1]).toBe('in.mp4');
+  });
+
+  it('extrai um único quadro em JPEG de 1280 de largura', () => {
+    expect(args.join(' ')).toContain('-frames:v 1');
+    expect(args[args.indexOf('-q:v') + 1]).toBe('3');
+    expect(args[args.indexOf('-vf') + 1]).toBe('scale=1280:-2');
+  });
+
+  it('grava no arquivo de saída por último, sobrescrevendo', () => {
+    expect(args.at(-1)).toBe('out.jpg');
     expect(args).toContain('-y');
   });
 });

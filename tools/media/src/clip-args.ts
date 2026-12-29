@@ -37,3 +37,26 @@ export function buildClipArgs(
     output,
   ];
 }
+
+/** Argumentos do ffmpeg para extrair o pôster: um quadro JPEG do meio do trecho, com 1280 de largura. */
+export function buildPosterArgs(
+  source: string,
+  startSeconds: number,
+  durationSeconds: number,
+  output: string,
+): string[] {
+  return [
+    '-y',
+    '-ss',
+    String(startSeconds + durationSeconds / 2),
+    '-i',
+    source,
+    '-frames:v',
+    '1',
+    '-vf',
+    'scale=1280:-2',
+    '-q:v',
+    '3',
+    output,
+  ];
+}
