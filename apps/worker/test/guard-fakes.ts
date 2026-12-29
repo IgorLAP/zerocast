@@ -7,8 +7,11 @@ export class FakeWorkerControl implements WorkerControl {
   assembleAttempts = 0;
   failBlock?: Error;
   failAssemble?: Error;
+  /** Roda dentro do `block()`, antes de contar: para observar o estado do banco nesse instante. */
+  onBlock?: () => Promise<void>;
 
   async block(): Promise<void> {
+    await this.onBlock?.();
     if (this.failBlock) throw this.failBlock;
     this.blocked++;
   }

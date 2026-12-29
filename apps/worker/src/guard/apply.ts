@@ -1,4 +1,5 @@
 import {
+  COST_LOCK_ERROR,
   failActiveRuns,
   failStuckAssemblies,
   findRunsAwaitingAssembly,
@@ -10,8 +11,6 @@ import { sql } from 'drizzle-orm';
 import type { Decision } from './decide.js';
 import { metricSource, type MeasureOutcome } from './usage.js';
 import type { WorkerControl } from './worker-control.js';
-
-export const COST_LOCK_ERROR = 'pausada pela trava de custo';
 
 export interface ApplyDeps {
   db: Database;
@@ -38,10 +37,15 @@ export interface ApplyResult {
 
 /**
  * Aplica a decisão: snapshots (só de medição ok), contador de falhas e trava. Com a trava ativa
- * (nova ou não), grava a trava primeiro (a API recusa runs novos na hora), falha os runs ativos e
- * só então zera a concorrência do worker, tudo idempotente e repetido a cada execução. Depois
- * varre os runs vencidos: com a trava ativa não sobra run ativo, então nada é montado. Erros na Lambda do worker não interrompem o resto: sobem no fim, para a
- * execução constar como falha.
+ * (nova ou não), grava a trava primeiro (commitada: a API recusa runs novos na hora), zera a
+ * concorrência do worker numa transação que segura a linha da trava e relê se ela continua ativa,
+ * e só depois falha os runs ativos, tudo idempotente e repetido a cada execução. A liberação do
+ * admin pega a mesma linha (`FOR UPDATE`) antes de restaurar a concorrência, então as duas nunca
+ * se intercalam: sem isso, a guard podia zerar o worker logo depois de uma liberação e deixá-lo
+ * em 0 com a trava desligada. A trava é commitada antes de zerar o worker para que uma falha no
+ * commit nunca deixe o worker em 0 com a trava desfeita. Depois varre os runs vencidos: com a trava
+ * ativa não sobra run ativo, então nada é montado. Erros na Lambda do worker não interrompem o
+ * resto: sobem no fim, para a execução constar como falha.
  */
 export async function applyDecision(
   deps: ApplyDeps,
@@ -66,10 +70,18 @@ export async function applyDecision(
 
   const { locked, wasLocked } = await writeLock(db, decision, now);
   const newlyLocked = locked && !wasLocked;
+  if (locked) {
+    await db.transaction(async (tx) => {
+      // Relê a trava sob a linha presa: se o admin liberou depois da gravação, não zera o worker.
+      const { rows } = await tx.execute<{ locked: boolean }>(
+        sql`SELECT locked FROM cost_lock WHERE id = 1 FOR UPDATE`,
+      );
+      if (rows[0]?.locked) await worker.block().catch((error: unknown) => errors.push(error));
+    });
+  }
   // A cada execução com a trava ativa, não só ao travar: pega o run que escapou (failActiveRuns
   // que caiu depois da trava gravada, ou run que a API criou depois de ler a trava destravada).
   const failedRuns = locked ? await failActiveRuns(db, COST_LOCK_ERROR, now) : 0;
-  if (locked) await worker.block().catch((error: unknown) => errors.push(error));
 
   const closedNow = await markStaleRenditions(db, now, deps.workerTimeoutS);
   const assembled = [...new Set([...closedNow, ...(await findRunsAwaitingAssembly(db))])];

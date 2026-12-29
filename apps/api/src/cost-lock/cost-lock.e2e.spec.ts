@@ -1,8 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import type { Role } from '@zerocast/contracts';
 import { costLock, users } from '@zerocast/db';
+import pg from 'pg';
 import request from 'supertest';
-import { resetDb } from '../../test/setup-db.js';
+import { resetDb, TEST_DATABASE_URL } from '../../test/setup-db.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { createApp } from '../create-app.js';
 import { DB, type Database } from '../db/db.module.js';
@@ -74,5 +75,31 @@ describe('liberação manual da trava de custo', () => {
     expect((await status()).body).toMatchObject({ locked: true });
     const [row] = await db.select().from(costLock);
     expect(row).toMatchObject({ locked: true, consecutiveFailures: 3, releasedAt: null });
+  });
+
+  it('espera a guard soltar a linha da trava antes de mexer na concorrência', async () => {
+    const cookie = await cookieFor('admin');
+    const guard = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await guard.connect();
+    try {
+      await guard.query('BEGIN');
+      await guard.query('SELECT 1 FROM cost_lock WHERE id = 1 FOR UPDATE');
+      const pending = release(cookie).then((res) => res);
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const { rows } = await guard.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted',
+        );
+        if (rows[0]!.n > 0) break;
+        if (Date.now() > deadline) throw new Error('a liberação não esperou pela linha da trava');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(concurrency.calls).toEqual([]);
+      await guard.query('COMMIT');
+      expect((await pending).status).toBe(204);
+      expect(concurrency.calls).toEqual([8]);
+    } finally {
+      await guard.end();
+    }
   });
 });
