@@ -245,7 +245,7 @@ curl -s -o /dev/null -D - -H "Referer: https://<dominio>/" https://media.<domini
 1. Crie ou acesse sua conta na Vercel (plano **Hobby**) e entre com o GitHub.
 2. **Add New → Project** e importe o repositório `IgorLAP/zerocast` (Git integration).
 3. Configure:
-   - **Project Name**: `zerocast-web`.
+   - **Project Name**: `zerocast`.
    - **Root Directory**: `apps/web`.
    - **Framework Preset**: Next.js (detectado automaticamente).
    - **Build Command**: não altere. Ele vem de `apps/web/vercel.json` (`pnpm nx build web`), que compila antes as libs do monorepo; um `next build` puro falha num checkout limpo por não achar `@zerocast/catalog`. A saída continua sendo o `.next` padrão de `apps/web`.

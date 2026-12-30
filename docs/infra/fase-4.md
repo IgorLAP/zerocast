@@ -100,12 +100,12 @@ O que o Terraform cria ou altera (`infra/terraform/admin.tf` e `lambda.tf`):
 
 | Recurso | O quê |
 |---|---|
-| `vercel_project.admin` | Projeto `zerocast-admin` na conta pessoal da Vercel, ligado ao repositório `IgorLAP/zerocast` (branch de produção `main`), com `root_directory = "apps/admin"`, sem framework, build `pnpm nx build admin` e saída `dist/browser` (os mesmos do `apps/admin/vercel.json`, que traz também o rewrite da SPA e os cabeçalhos). |
+| `vercel_project.admin` | Projeto `zerocast-admin` no time Hobby da Vercel (o mesmo do `zerocast`, informado em `vercel_team`), ligado ao repositório `IgorLAP/zerocast` (branch de produção `main`), com `root_directory = "apps/admin"`, sem framework, build `pnpm nx build admin` e saída `dist/browser` (os mesmos do `apps/admin/vercel.json`, que traz também o rewrite da SPA e os cabeçalhos). |
 | `vercel_project_domain.admin` | Domínio `admin.zerocast.dev` no projeto. |
 | `cloudflare_dns_record.admin` | CNAME `admin` → alvo recomendado pela Vercel para o projeto (lido pelo data source `vercel_domain_config`), em *DNS only*. |
 | `aws_lambda_function.api` (alteração) | `CORS_ORIGINS = "https://zerocast.dev,https://admin.zerocast.dev"`. |
 
-Projeto, domínio e DNS nascem e morrem juntos no mesmo `apply`, então o CNAME nunca sobra apontando para um projeto apagado. O projeto do site (`zerocast-web`) continua fora do Terraform.
+Projeto, domínio e DNS nascem e morrem juntos no mesmo `apply`, então o CNAME nunca sobra apontando para um projeto apagado. O projeto do site (`zerocast`) continua fora do Terraform.
 
 **Token da Vercel:** fica só na sessão do terminal do `apply`, como o `CLOUDFLARE_API_TOKEN`. Não vai para o SSM nem para o CI (desvio da spec §7, registrado no ADR 0018): o CI só roda `terraform validate`, que não autentica.
 
@@ -127,18 +127,19 @@ Resumo do estado:
 
 1. Faça o merge do PR da 4b na `main`.
 2. O CI roda na `main` e, se passar, dispara o workflow **Deploy da API**: publica a API com o cookie novo (`zc_session` sem `Domain`) e as rotas `/admin/*` e `/me/demo-admin`, e roda o seed, que agora preserva os campos editoriais dos filmes já existentes. A 4b não tem migração nova.
-3. A Vercel publica o site (`zerocast-web`) sozinha, como em todo push na `main`. Não há variável nova no site: o `NEXT_PUBLIC_ADMIN_URL` é opcional e, sem ele, vale `https://admin.zerocast.dev`.
+3. A Vercel publica o site (`zerocast`) sozinha, como em todo push na `main`. Não há variável nova no site: o `NEXT_PUBLIC_ADMIN_URL` é opcional e, sem ele, vale `https://admin.zerocast.dev`.
 4. Fumaça: `curl.exe -i https://api.zerocast.dev/films` responde 200 e `curl.exe -i https://api.zerocast.dev/admin/overview` responde 401 (sem sessão).
 
 ### Passo 2. Token da Vercel e sessão do terminal
 
 1. Em https://vercel.com/account/settings/tokens, crie um token:
-   - **Token Name:** `zerocast-terraform`;
-   - **Scope:** a conta pessoal (a mesma do `zerocast-web`);
+   - **Token Name:** `zerocast-terraform-full`;
+   - **Scope:** o time Hobby da conta (o mesmo do projeto do site, `zerocast`);
+   - **Permissões:** acesso completo ao time (*Full Access*). Com permissões limitadas, o token lista projetos mas não lê o time, e o provider falha na inicialização com `team_unauthorized - You are not authorized`;
    - **Expiration:** curta (por exemplo, 7 dias). O token só é usado no `apply`; para o próximo, crie outro.
 
    Copie o valor uma vez e não o guarde em arquivo.
-2. A conta da Vercel já tem o app do GitHub com acesso ao `IgorLAP/zerocast` (usado pelo `zerocast-web`); o projeto novo usa o mesmo. Se o `apply` falhar ao ligar o repositório, confira em **GitHub → Settings → Applications → Vercel** que o repositório está liberado.
+2. A conta da Vercel já tem o app do GitHub com acesso ao `IgorLAP/zerocast` (usado pelo `zerocast`); o projeto novo usa o mesmo. Se o `apply` falhar ao ligar o repositório, confira em **GitHub → Settings → Applications → Vercel** que o repositório está liberado.
 3. No PowerShell, na raiz do repositório, prepare a sessão (as variáveis somem ao fechar o terminal; cada `Read-Host -AsSecureString` pede o valor sem mostrá-lo):
 
 ```powershell
@@ -152,6 +153,15 @@ aws sso login --profile zerocast
 $env:TF_VAR_origin_secret = (aws ssm get-parameter --profile zerocast --region sa-east-1 `
   --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text).Trim()
 ```
+
+   O token com escopo de time só funciona quando a requisição informa o time; sem ele, a API responde `forbidden` (no primeiro `apply` da 4b, "You don't have permission to create the project"). Por isso o provider recebe o time pela variável `vercel_team`: copie o **Team ID** (começa com `team_`) de **vercel.com → Settings → Team Basics** e acrescente ao `infra/terraform/terraform.tfvars` a linha `vercel_team = "team_..."` (o arquivo é ignorado pelo git; veja o `terraform.tfvars.example`). Para conferir o token com o time antes do `plan`:
+
+```powershell
+$team = Read-Host 'Team ID'
+(Invoke-RestMethod "https://api.vercel.com/v9/projects?teamId=$team&limit=5" -Headers @{Authorization="Bearer $env:VERCEL_API_TOKEN"}).projects | Select-Object name
+```
+
+   A lista deve trazer o `zerocast`.
 
    O `VERCEL_API_TOKEN` passa a ser exigido em todo `plan`/`apply` depois deste (também nos guias das fases 2 e 3); crie um token novo quando o anterior tiver expirado.
 
@@ -168,10 +178,11 @@ terraform apply fase-4b.tfplan
 Remove-Item fase-4b.tfplan   # o plano salvo contém o origin_secret em claro
 ```
 
-O `plan` deve mostrar **3 criações e 1 alteração, nada destruído**:
+O `plan` deve mostrar **3 criações e 2 alterações, nada destruído**:
 
 - criação de `vercel_project.admin`, `vercel_project_domain.admin` e `cloudflare_dns_record.admin` (o conteúdo do CNAME aparece como `(known after apply)`, porque o data source `vercel_domain_config` só é lido depois de o domínio entrar no projeto);
-- alteração no lugar de `aws_lambda_function.api`: só o `CORS_ORIGINS`, que ganha `,https://admin.zerocast.dev`.
+- alteração no lugar de `aws_lambda_function.api`: só o `CORS_ORIGINS`, que ganha `,https://admin.zerocast.dev`;
+- alteração no lugar de `aws_iam_role_policy.deploy` (`lambda-code-deploy`), com a política como `(known after apply)`: o documento depende do ARN da Lambda da API, que tem alteração pendente, então o Terraform adia a leitura do data source para o `apply`. O ARN não muda, e a política sai igual (no máximo é regravada com o mesmo conteúdo). Se o `CORS_ORIGINS` já tiver sido aplicado numa tentativa anterior, as duas alterações somem do plano.
 
 Se aparecer um `destroy` ou `replace`, não aplique: pare e revise o plano.
 

@@ -36,7 +36,7 @@ Quando todos os passos estiverem feitos, é isto que deve existir em cada lugar 
 | AWS, criado pelo Terraform | Lambda `zerocast-api` (variáveis não secretas: `NODE_ENV`, `APP_BASE_URL`, `CORS_ORIGINS`, `COOKIE_DOMAIN`, `MAILER`, `MAIL_FROM`, `SSM_PREFIX`), Function URL, distribuição CloudFront com alias `api.zerocast.dev`, certificado ACM em `us-east-1`, provedor OIDC do GitHub e papel `zerocast-api-deploy`, log group com retenção de 14 dias. |
 | AWS, manual | Plano CloudFront **Free** ativo na distribuição; orçamento *Zero spend*; perfil local `zerocast`. |
 | GitHub, environment `production` | Restrito à branch `main`; variável `AWS_DEPLOY_ROLE_ARN`; segredos `DATABASE_URL_DIRECT`, `ADMIN_EMAIL` e `ADMIN_INITIAL_PASSWORD`. |
-| Vercel, projeto `zerocast-web` | `NEXT_PUBLIC_MEDIA_BASE_URL` (já da fase 1) e `NEXT_PUBLIC_API_BASE_URL`, ambas em **Production** e **Preview**. `CATALOG_BUILD_FALLBACK` **não** existe na Vercel. |
+| Vercel, projeto `zerocast` | `NEXT_PUBLIC_MEDIA_BASE_URL` (já da fase 1) e `NEXT_PUBLIC_API_BASE_URL`, ambas em **Production** e **Preview**. `CATALOG_BUILD_FALLBACK` **não** existe na Vercel. |
 | Neste computador (fora do git) | `infra/terraform/backend.hcl`, `infra/terraform/terraform.tfvars` e, se quiser rodar localmente, `apps/api/.env.local` e `apps/web/.env.local`. |
 
 ---

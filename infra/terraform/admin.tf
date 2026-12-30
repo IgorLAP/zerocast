@@ -4,7 +4,7 @@ locals {
 
 # Painel admin (Angular, SPA estática) na Vercel Hobby. Projeto, domínio e DNS ficam no mesmo
 # Terraform para nascerem e morrerem juntos: o CNAME nunca sobra apontando para um projeto
-# apagado (subdomain takeover, spec da fase 4, §6 item 4). O site (zerocast-web) continua fora
+# apagado (subdomain takeover, spec da fase 4, §6 item 4). O site (zerocast) continua fora
 # do Terraform (ADR 0004).
 resource "vercel_project" "admin" {
   name = "zerocast-admin"

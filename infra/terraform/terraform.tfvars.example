@@ -34,3 +34,6 @@ ffmpeg_layer_zip_path = "<caminho>/ffmpeg-layer-arm64.zip"
 # Pacotes do worker e da guard para o primeiro deploy (padrão já aponta para o build do Nx).
 # worker_zip_path = "../../apps/worker/dist/lambda/worker.zip"
 # guard_zip_path  = "../../apps/worker/dist/lambda/guard.zip"
+
+# Fase 4b. Team ID da Vercel (painel da Vercel > Settings > Team Basics > Team ID).
+vercel_team = "team_<id_do_time>"
