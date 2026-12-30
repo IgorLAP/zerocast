@@ -18,6 +18,7 @@ import { SessionGuard } from '../auth/session.guard.js';
 import { CreateFilmDto } from './dto/create-film.dto.js';
 import { UpdateFilmDto } from './dto/update-film.dto.js';
 import { FilmsRepository } from './films.repository.js';
+import { SiteRevalidator } from './site-revalidator.js';
 
 const PUBLIC_CACHE = 'public, max-age=60';
 
@@ -26,7 +27,10 @@ const notFound = () =>
 
 @Controller('films')
 export class FilmsController {
-  constructor(private readonly films: FilmsRepository) {}
+  constructor(
+    private readonly films: FilmsRepository,
+    private readonly revalidator: SiteRevalidator,
+  ) {}
 
   @Get()
   async list(@Res({ passthrough: true }) res: Response): Promise<Film[]> {
@@ -45,7 +49,10 @@ export class FilmsController {
         message: 'Já existe um filme com esse slug.',
       });
     }
-    return this.films.create(dto);
+    const film = await this.films.create(dto);
+    // A Lambda congela ao responder: o aviso ao site precisa terminar antes (ADR 0020).
+    await this.revalidator.revalidateCatalog();
+    return film;
   }
 
   @Patch(':slug')
@@ -54,6 +61,7 @@ export class FilmsController {
   async update(@Param('slug') slug: string, @Body() dto: UpdateFilmDto): Promise<Film> {
     const film = await this.films.update(slug, dto);
     if (!film) throw notFound();
+    await this.revalidator.revalidateCatalog();
     return film;
   }
 

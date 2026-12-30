@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import type { Film, Role } from '@zerocast/contracts';
 import { sessions as sessionsTable, users } from '@zerocast/db';
 import request from 'supertest';
@@ -131,6 +131,63 @@ describe('films admin', () => {
     const res = await patch('nao-existe', { title: 'x' }, await cookieFor('admin'));
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ code: 'not_found', message: 'Filme não encontrado.' });
+  });
+
+  describe('aviso ao site (revalidação sob demanda)', () => {
+    const fetchMock = vi.fn();
+    const REVALIDATE_URL = 'http://localhost:3000/api/revalidate';
+    const revalidations = () => fetchMock.mock.calls.filter(([url]) => url === REVALIDATE_URL);
+
+    beforeEach(async () => {
+      await app.close();
+      app = await createApp(testEnv({ revalidateSecret: 's3gr3do' }));
+      db = app.get<Database>(DB);
+      sessions = app.get(SessionsService, { strict: false });
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal('fetch', fetchMock);
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('PATCH bem-sucedido avisa o site', async () => {
+      const res = await patch('sintel', { title: 'Sintel 2' }, await cookieFor('admin'));
+      expect(res.status).toBe(200);
+      expect(revalidations()).toHaveLength(1);
+    });
+
+    it('POST bem-sucedido avisa o site', async () => {
+      const res = await post(novo, await cookieFor('admin'));
+      expect(res.status).toBe(201);
+      expect(revalidations()).toHaveLength(1);
+    });
+
+    it('PATCH com aviso rejeitando ainda responde 200 com o filme', async () => {
+      fetchMock.mockRejectedValue(new DOMException('x', 'TimeoutError'));
+      const res = await patch('sintel', { title: 'Sintel 2' }, await cookieFor('admin'));
+      expect(res.status).toBe(200);
+      expect((res.body as Film).title).toBe('Sintel 2');
+    });
+
+    it('PATCH com o site respondendo 500 ainda responde 200 com o filme', async () => {
+      fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+      const res = await patch('sintel', { title: 'Sintel 2' }, await cookieFor('admin'));
+      expect(res.status).toBe(200);
+      expect((res.body as Film).title).toBe('Sintel 2');
+    });
+
+    it('PATCH que falha (404, 400, 403) não avisa', async () => {
+      const admin = await cookieFor('admin');
+      expect((await patch('nao-existe', { title: 'x' }, admin)).status).toBe(404);
+      expect((await patch('sintel', { slug: 'outro' }, admin)).status).toBe(400);
+      expect((await patch('sintel', { title: 'x' }, await cookieFor('demo_admin'))).status).toBe(
+        403,
+      );
+      expect(revalidations()).toHaveLength(0);
+    });
   });
 
   describe('sessão deslizante', () => {

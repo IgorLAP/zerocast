@@ -34,8 +34,28 @@ describe('loadEnv', () => {
 
   it('exige ORIGIN_SECRET em produção', () => {
     expect(() => loadEnv({ ...minimal, NODE_ENV: 'production' })).toThrow(/ORIGIN_SECRET/);
-    const prod = { ...minimal, NODE_ENV: 'production', WORKER_FUNCTION_NAME: 'w' };
+    const prod = {
+      ...minimal,
+      NODE_ENV: 'production',
+      WORKER_FUNCTION_NAME: 'w',
+      REVALIDATE_SECRET: 'r',
+    };
     expect(loadEnv({ ...prod, ORIGIN_SECRET: 'x' }).originSecret).toBe('x');
+  });
+
+  it('exige REVALIDATE_SECRET em produção e tira espaços do fim', () => {
+    const prod = {
+      ...minimal,
+      NODE_ENV: 'production',
+      WORKER_FUNCTION_NAME: 'w',
+      ORIGIN_SECRET: 'x',
+    };
+    expect(() => loadEnv(prod)).toThrow(/REVALIDATE_SECRET: obrigatória em produção/);
+    expect(loadEnv({ ...prod, REVALIDATE_SECRET: ' r\n' }).revalidateSecret).toBe('r');
+  });
+
+  it('REVALIDATE_SECRET é opcional fora de produção', () => {
+    expect(loadEnv(minimal).revalidateSecret).toBeUndefined();
   });
 
   it('worker: padrões fora de produção', () => {
@@ -66,7 +86,7 @@ describe('loadEnv', () => {
   });
 
   it('worker: em produção usa aws e exige WORKER_FUNCTION_NAME', () => {
-    const prod = { ...minimal, NODE_ENV: 'production', ORIGIN_SECRET: 'x' };
+    const prod = { ...minimal, NODE_ENV: 'production', ORIGIN_SECRET: 'x', REVALIDATE_SECRET: 'r' };
     expect(() => loadEnv(prod)).toThrow(/WORKER_FUNCTION_NAME/);
     const env = loadEnv({ ...prod, WORKER_FUNCTION_NAME: 'zerocast-worker' });
     expect(env.workerInvoker).toBe('aws');
