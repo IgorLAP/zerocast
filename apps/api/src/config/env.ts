@@ -15,6 +15,8 @@ export interface Env {
   cookieDomain?: string;
   cookieSecure: boolean;
   originSecret?: string;
+  /** Segredo do aviso ao site (`POST APP_BASE_URL/api/revalidate`, ADR 0020); sem ele, não avisa. */
+  revalidateSecret?: string;
   mailer: 'resend' | 'log' | 'file';
   resendApiKey?: string;
   mailFrom: string;
@@ -48,6 +50,7 @@ const schema = z
     COOKIE_DOMAIN: z.string().optional(),
     COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
     ORIGIN_SECRET: z.string().optional(),
+    REVALIDATE_SECRET: z.string().optional(),
     MAILER: z.enum(['resend', 'log', 'file']).default('log'),
     RESEND_API_KEY: z.string().optional(),
     MAIL_FROM: z.string().default('zerocast <no-reply@zerocast.dev>'),
@@ -63,6 +66,9 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: [name], message });
     if (value.NODE_ENV === 'production' && !value.ORIGIN_SECRET) {
       need('ORIGIN_SECRET', 'obrigatória em produção');
+    }
+    if (value.NODE_ENV === 'production' && !value.REVALIDATE_SECRET?.trim()) {
+      need('REVALIDATE_SECRET', 'obrigatória em produção');
     }
     if (value.MAILER === 'resend' && !value.RESEND_API_KEY) {
       need('RESEND_API_KEY', 'obrigatória com MAILER=resend');
@@ -104,6 +110,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     cookieDomain: v.COOKIE_DOMAIN,
     cookieSecure: v.COOKIE_SECURE === 'true',
     originSecret: v.ORIGIN_SECRET,
+    revalidateSecret: v.REVALIDATE_SECRET?.trim() || undefined,
     mailer: v.MAILER,
     resendApiKey: v.RESEND_API_KEY,
     mailFrom: v.MAIL_FROM,

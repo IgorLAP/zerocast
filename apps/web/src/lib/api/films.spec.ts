@@ -21,11 +21,11 @@ describe('cliente do catálogo', () => {
     vi.unstubAllGlobals();
   });
 
-  it('fetchFilms devolve os filmes e revalida a cada 300 s', async () => {
+  it('fetchFilms devolve os filmes, revalida a cada 300 s e leva a tag catalog', async () => {
     fetchMock.mockResolvedValue(json(testFilms));
     await expect(fetchFilms()).resolves.toEqual(testFilms);
     expect(fetchMock).toHaveBeenCalledWith('https://api.ex/films', {
-      next: { revalidate: 300 },
+      next: { revalidate: 300, tags: ['catalog'] },
     });
   });
 
@@ -49,7 +49,7 @@ describe('cliente do catálogo', () => {
     fetchMock.mockResolvedValue(json(testFilms[1]));
     await expect(fetchFilm('sintel')).resolves.toEqual(testFilms[1]);
     expect(fetchMock).toHaveBeenCalledWith('https://api.ex/films/sintel', {
-      next: { revalidate: 300 },
+      next: { revalidate: 300, tags: ['catalog'] },
     });
   });
 
