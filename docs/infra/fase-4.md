@@ -100,7 +100,7 @@ O que o Terraform cria ou altera (`infra/terraform/admin.tf` e `lambda.tf`):
 
 | Recurso | O quê |
 |---|---|
-| `vercel_project.admin` | Projeto `zerocast-admin` na conta pessoal da Vercel, ligado ao repositório `IgorLAP/zerocast` (branch de produção `main`), com `root_directory = "apps/admin"`, sem framework, build `pnpm nx build admin` e saída `dist/browser` (os mesmos do `apps/admin/vercel.json`, que traz também o rewrite da SPA e os cabeçalhos). |
+| `vercel_project.admin` | Projeto `zerocast-admin` no time Hobby da Vercel (o mesmo do `zerocast-web`, informado em `vercel_team`), ligado ao repositório `IgorLAP/zerocast` (branch de produção `main`), com `root_directory = "apps/admin"`, sem framework, build `pnpm nx build admin` e saída `dist/browser` (os mesmos do `apps/admin/vercel.json`, que traz também o rewrite da SPA e os cabeçalhos). |
 | `vercel_project_domain.admin` | Domínio `admin.zerocast.dev` no projeto. |
 | `cloudflare_dns_record.admin` | CNAME `admin` → alvo recomendado pela Vercel para o projeto (lido pelo data source `vercel_domain_config`), em *DNS only*. |
 | `aws_lambda_function.api` (alteração) | `CORS_ORIGINS = "https://zerocast.dev,https://admin.zerocast.dev"`. |
@@ -134,7 +134,7 @@ Resumo do estado:
 
 1. Em https://vercel.com/account/settings/tokens, crie um token:
    - **Token Name:** `zerocast-terraform`;
-   - **Scope:** a conta pessoal (a mesma do `zerocast-web`);
+   - **Scope:** o time Hobby da conta (o mesmo do `zerocast-web`);
    - **Expiration:** curta (por exemplo, 7 dias). O token só é usado no `apply`; para o próximo, crie outro.
 
    Copie o valor uma vez e não o guarde em arquivo.
@@ -153,6 +153,15 @@ $env:TF_VAR_origin_secret = (aws ssm get-parameter --profile zerocast --region s
   --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text).Trim()
 ```
 
+   O token com escopo de time só funciona quando a requisição informa o time; sem ele, a API responde `forbidden` (no primeiro `apply` da 4b, "You don't have permission to create the project"). Por isso o provider recebe o time pela variável `vercel_team`: copie o **Team ID** (começa com `team_`) de **vercel.com → Settings → General** e acrescente ao `infra/terraform/terraform.tfvars` a linha `vercel_team = "team_..."` (o arquivo é ignorado pelo git; veja o `terraform.tfvars.example`). Para conferir o token com o time antes do `plan`:
+
+```powershell
+$team = Read-Host 'Team ID'
+(Invoke-RestMethod "https://api.vercel.com/v9/projects?teamId=$team&limit=5" -Headers @{Authorization="Bearer $env:VERCEL_API_TOKEN"}).projects | Select-Object name
+```
+
+   A lista deve trazer o `zerocast-web`.
+
    O `VERCEL_API_TOKEN` passa a ser exigido em todo `plan`/`apply` depois deste (também nos guias das fases 2 e 3); crie um token novo quando o anterior tiver expirado.
 
    As credenciais do R2 são as do **estado** (bucket `zerocast-tfstate`, fase 2, passo 3) e o token do Cloudflare é o `zerocast-terraform-dns` (ampliado na fase 3, passo 2.2), que já tem `Zone → DNS → Edit` em `zerocast.dev`, o bastante para o CNAME novo. O `.Trim()` tira o fim de linha do `aws.exe`; sem ele, o Terraform recusa o `origin_secret` (precisa ter exatamente 64 caracteres hexadecimais).
@@ -168,10 +177,11 @@ terraform apply fase-4b.tfplan
 Remove-Item fase-4b.tfplan   # o plano salvo contém o origin_secret em claro
 ```
 
-O `plan` deve mostrar **3 criações e 1 alteração, nada destruído**:
+O `plan` deve mostrar **3 criações e 2 alterações, nada destruído**:
 
 - criação de `vercel_project.admin`, `vercel_project_domain.admin` e `cloudflare_dns_record.admin` (o conteúdo do CNAME aparece como `(known after apply)`, porque o data source `vercel_domain_config` só é lido depois de o domínio entrar no projeto);
-- alteração no lugar de `aws_lambda_function.api`: só o `CORS_ORIGINS`, que ganha `,https://admin.zerocast.dev`.
+- alteração no lugar de `aws_lambda_function.api`: só o `CORS_ORIGINS`, que ganha `,https://admin.zerocast.dev`;
+- alteração no lugar de `aws_iam_role_policy.deploy` (`lambda-code-deploy`), com a política como `(known after apply)`: o documento depende do ARN da Lambda da API, que tem alteração pendente, então o Terraform adia a leitura do data source para o `apply`. O ARN não muda, e a política sai igual (no máximo é regravada com o mesmo conteúdo). Se o `CORS_ORIGINS` já tiver sido aplicado numa tentativa anterior, as duas alterações somem do plano.
 
 Se aparecer um `destroy` ou `replace`, não aplique: pare e revise o plano.
 

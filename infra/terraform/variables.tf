@@ -14,6 +14,16 @@ variable "cloudflare_zone_id" {
   }
 }
 
+variable "vercel_team" {
+  description = "ID do time da Vercel (Hobby) dono dos projetos: painel da Vercel > Settings > General > Team ID."
+  type        = string
+
+  validation {
+    condition     = can(regex("^team_[A-Za-z0-9]+$", var.vercel_team))
+    error_message = "vercel_team deve ser o Team ID da Vercel (começa com team_)."
+  }
+}
+
 variable "origin_secret" {
   description = "Mesmo valor do parâmetro SSM /zerocast/api/ORIGIN_SECRET; o CloudFront o envia no cabeçalho x-origin-secret."
   type        = string
