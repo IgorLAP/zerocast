@@ -1,0 +1,10 @@
+{
+  "name": "@zerocast/admin",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@zerocast/catalog": "workspace:*",
+    "@zerocast/contracts": "workspace:*",
+    "@zerocast/design-system": "workspace:*"
+  }
+}

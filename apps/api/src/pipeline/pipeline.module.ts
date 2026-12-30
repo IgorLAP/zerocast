@@ -27,5 +27,6 @@ function createWorkerInvoker(env: Env, db: Database): WorkerInvoker {
     PipelineService,
     { provide: WORKER_INVOKER, inject: [ENV, DB], useFactory: createWorkerInvoker },
   ],
+  exports: [PipelineService],
 })
 export class PipelineModule {}

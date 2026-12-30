@@ -1,0 +1,46 @@
+.admin-card {
+  margin-block-end: var(--zc-space-5);
+}
+
+.admin-card h2 {
+  margin-block: 0 var(--zc-space-3);
+  font-size: 1.125rem;
+}
+
+.admin-usage {
+  display: grid;
+  gap: var(--zc-space-2);
+  margin: 0 0 var(--zc-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.admin-usage__row {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(8rem, 2fr) auto;
+  align-items: center;
+  gap: var(--zc-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-usage__row meter {
+  inline-size: 100%;
+}
+
+/* A partir do limiar da trava: texto em negrito e marca à esquerda (não só a cor do meter). */
+.admin-usage--alert {
+  border-inline-start: 3px solid var(--zc-color-focus);
+  padding-inline-start: var(--zc-space-2);
+  font-weight: 600;
+}
+
+@media (max-width: 40rem) {
+  .admin-usage__row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .admin-usage__row meter {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

@@ -36,7 +36,7 @@ export const DAILY_RUN_QUOTA = 20;
  */
 export const ACCOUNT_DAILY_RUN_QUOTA = 3;
 /** Um run concluído continua sendo o "atual" da conta por este tempo (e a janela do histórico). */
-const CURRENT_WINDOW_MS = 24 * 3_600_000;
+export const CURRENT_WINDOW_MS = 24 * 3_600_000;
 /** Teto defensivo do histórico: com os limites diários, a janela de 24 h não passa de ~6 runs. */
 const HISTORY_LIMIT = 10;
 /** Chave do `pg_advisory_xact_lock` que serializa a criação de runs (cota diária global). */
@@ -196,19 +196,7 @@ export class PipelineService {
       )
       .orderBy(desc(pipelineRuns.createdAt))
       .limit(HISTORY_LIMIT);
-    if (runs.length === 0) return { runs: [] };
-    const ids = runs.map((r) => r.id);
-    const renditions = await this.db
-      .select()
-      .from(pipelineRenditions)
-      .where(inArray(pipelineRenditions.runId, ids));
-    const viewOf = (run: (typeof runs)[number]) =>
-      toRunView(
-        run,
-        renditions.filter((r) => r.runId === run.id),
-        now,
-      );
-    return { runs: runs.map(viewOf) };
+    return { runs: await runViews(this.db, runs, now) };
   }
 
   async get(userId: string, runId: string): Promise<PipelineRunView> {
@@ -222,15 +210,15 @@ export class PipelineService {
   }
 
   private async view(run: typeof pipelineRuns.$inferSelect, now: Date): Promise<PipelineRunView> {
-    const renditions = await this.db
-      .select()
-      .from(pipelineRenditions)
-      .where(eq(pipelineRenditions.runId, run.id));
-    return toRunView(run, renditions, now);
+    const [view] = await runViews(this.db, [run], now);
+    return view!;
   }
 
-  /** Vence as renditions paradas e aciona a montagem dos runs cuja junção fechou. */
-  private async sweepStale(): Promise<void> {
+  /**
+   * Vence as renditions paradas e aciona a montagem dos runs cuja junção fechou. É manutenção do
+   * sistema, não ação de quem lê: roda nas leituras do dono e nas do admin (`demo_admin` incluso).
+   */
+  async sweepStale(): Promise<void> {
     const toAssemble = await markStaleRenditions(this.db, new Date(), this.env.workerTimeoutS);
     await Promise.all(
       toAssemble.map((runId) =>
@@ -304,6 +292,31 @@ export class PipelineService {
         );
     });
   }
+}
+
+/** Raio-x de cada run, na mesma ordem, com as renditions buscadas numa consulta só. */
+export async function runViews(
+  db: Pick<Database, 'select'>,
+  runs: (typeof pipelineRuns.$inferSelect)[],
+  now: Date,
+): Promise<PipelineRunView[]> {
+  if (runs.length === 0) return [];
+  const renditions = await db
+    .select()
+    .from(pipelineRenditions)
+    .where(
+      inArray(
+        pipelineRenditions.runId,
+        runs.map((r) => r.id),
+      ),
+    );
+  return runs.map((run) =>
+    toRunView(
+      run,
+      renditions.filter((r) => r.runId === run.id),
+      now,
+    ),
+  );
 }
 
 export function runNotFound(): NotFoundException {

@@ -1,0 +1,24 @@
+/*
+ * Tokens e classes `zc-*` do Design System, resolvidos pelo `exports` do pacote a partir de
+ * apps/admin (o `styles` do project.json resolve a partir da raiz, onde o pacote não está).
+ */
+@import '@zerocast/design-system/tokens.css';
+@import '@zerocast/design-system/components.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--zc-color-bg);
+  color: var(--zc-color-text);
+  font-family: var(--zc-font-sans);
+  line-height: 1.6;
+}
+
+a {
+  color: var(--zc-color-accent);
+}

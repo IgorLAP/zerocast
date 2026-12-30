@@ -1,0 +1,52 @@
+.admin-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--zc-space-5);
+}
+
+.admin-chart {
+  position: relative;
+}
+
+.admin-chart h2 {
+  margin-block: 0 var(--zc-space-2);
+  font-size: 1rem;
+}
+
+.admin-chart__svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.admin-chart__axis {
+  stroke: var(--zc-color-text-muted);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.admin-chart__threshold {
+  stroke: var(--zc-color-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.admin-chart__tick {
+  fill: var(--zc-color-text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-chart__line {
+  fill: none;
+  stroke: var(--zc-color-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.admin-chart__dot {
+  fill: var(--zc-color-accent);
+  stroke: var(--zc-color-bg);
+  stroke-width: 2;
+}

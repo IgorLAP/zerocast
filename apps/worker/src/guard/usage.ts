@@ -1,3 +1,5 @@
+import { USAGE_METRICS, type UsageMetricName } from '@zerocast/contracts';
+
 /** Cotas mensais gratuitas vigiadas pela guard (conta AWS inteira na região + conta Cloudflare). */
 export const FREE_LIMITS = {
   lambdaRequests: 1_000_000,
@@ -6,9 +8,9 @@ export const FREE_LIMITS = {
   r2StorageGb: 10,
   r2ClassA: 1_000_000,
   r2ClassB: 10_000_000,
-} as const;
+} as const satisfies Record<UsageMetricName, number>;
 
-export type Metric = keyof typeof FREE_LIMITS;
+export type Metric = UsageMetricName;
 
 export interface UsageMetric {
   metric: Metric;
@@ -39,7 +41,7 @@ export type MeasureOutcome = { ok: true; usage: UsageMetric[] } | { ok: false; e
 /** O R2 cobra o GB como 2^30 bytes. */
 const BYTES_PER_GB = 2 ** 30;
 
-/** Consumo do mês contra cada cota, na ordem de `FREE_LIMITS`. */
+/** Consumo do mês contra cada cota, na ordem de `USAGE_METRICS`. */
 export function computeUsage(input: UsageInput): UsageMetric[] {
   const values: Record<Metric, number> = {
     lambdaRequests: sum(input.functions.map((f) => f.invocations)),
@@ -51,7 +53,7 @@ export function computeUsage(input: UsageInput): UsageMetric[] {
     r2ClassA: input.r2.classA,
     r2ClassB: input.r2.classB,
   };
-  return (Object.keys(FREE_LIMITS) as Metric[]).map((metric) => ({
+  return USAGE_METRICS.map((metric) => ({
     metric,
     value: values[metric],
     limit: FREE_LIMITS[metric],

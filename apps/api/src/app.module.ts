@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { AdminModule } from './admin/admin.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CsrfGuard } from './common/csrf.guard.js';
 import { OriginSecretGuard } from './common/origin-secret.guard.js';
@@ -17,7 +18,15 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule, AuthModule, FilmsModule, MeModule, PipelineModule, CostLockModule],
+      imports: [
+        DbModule,
+        AuthModule,
+        FilmsModule,
+        MeModule,
+        PipelineModule,
+        CostLockModule,
+        AdminModule,
+      ],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },

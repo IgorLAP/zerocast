@@ -1,0 +1,65 @@
+<h1>Visão geral</h1>
+
+@if (loading()) {
+  <p class="zc-loading" role="status" aria-busy="true">
+    <span class="zc-spinner" aria-hidden="true"></span>
+    <span class="zc-visually-hidden">Carregando…</span>
+  </p>
+} @else {
+  @if (loadError(); as message) {
+    <p role="alert">{{ message }}</p>
+    <button type="button" class="zc-button" (click)="load()">Tentar novamente</button>
+  }
+  @if (overview(); as data) {
+    <section class="admin-card" aria-labelledby="overview-usage">
+      <h2 id="overview-usage">Consumo do mês</h2>
+      @if (data.usage.length === 0) {
+        <p class="zc-muted">Ainda não há medições neste mês.</p>
+      } @else {
+        <ul class="admin-usage">
+          @for (item of data.usage; track item.metric) {
+            <li class="admin-usage__row" [class.admin-usage--alert]="item.percent >= lockPercent">
+              <span class="admin-usage__label" [id]="'usage-' + item.metric">{{
+                labels[item.metric]
+              }}</span>
+              <meter
+                min="0"
+                max="100"
+                optimum="0"
+                [low]="lockPercent"
+                [high]="lockPercent"
+                [value]="item.percent"
+                [attr.aria-labelledby]="'usage-' + item.metric"
+              ></meter>
+              <span class="admin-usage__value"
+                >{{ formatPercent(item.percent) }} de {{ formatNumber(item.limit) }}</span
+              >
+            </li>
+          }
+        </ul>
+        <p class="zc-muted">Última medição: {{ lastTakenAt() }}</p>
+      }
+    </section>
+
+    <section class="admin-card" aria-labelledby="overview-lock">
+      <h2 id="overview-lock">Trava de custo</h2>
+      <p>{{ lockText() }}</p>
+      <p>Falhas seguidas de medição: {{ data.lock.consecutiveFailures }}</p>
+      @if (data.lock.locked) {
+        <app-write-button (press)="release()">Liberar trava</app-write-button>
+        <zc-confirm
+          #confirm
+          heading="Liberar a trava de custo?"
+          message="As conversões voltam a ser aceitas. Confira o consumo antes."
+          confirm-label="Liberar trava"
+        ></zc-confirm>
+      }
+    </section>
+
+    <section class="admin-card" aria-labelledby="overview-queue">
+      <h2 id="overview-queue">Fila agora</h2>
+      <p>{{ data.runs.active }} em andamento · {{ data.runs.today }} hoje</p>
+      <a routerLink="/fila">Ver fila</a>
+    </section>
+  }
+}

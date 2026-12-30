@@ -1,0 +1,111 @@
+<h1>Consumo</h1>
+
+@if (loading()) {
+  <p class="zc-loading" role="status" aria-busy="true">
+    <span class="zc-spinner" aria-hidden="true"></span>
+    <span class="zc-visually-hidden">Carregando…</span>
+  </p>
+} @else if (loadError(); as message) {
+  <p role="alert">{{ message }}</p>
+  <button type="button" class="zc-button" (click)="load()">Tentar novamente</button>
+} @else if (axis(); as x) {
+  <div class="admin-charts">
+    @for (chart of charts(); track chart.metric) {
+      <section class="admin-chart" [attr.aria-labelledby]="'chart-' + chart.metric">
+        <h2 [id]="'chart-' + chart.metric">{{ chart.label }}</h2>
+        @if (chart.ariaLabel) {
+          <svg
+            class="admin-chart__svg"
+            role="img"
+            [attr.viewBox]="viewBox"
+            [attr.aria-label]="chart.ariaLabel"
+          >
+            <line
+              class="admin-chart__axis"
+              [attr.x1]="plot.left"
+              [attr.x2]="plot.right"
+              [attr.y1]="plot.bottom"
+              [attr.y2]="plot.bottom"
+            />
+            <line
+              class="admin-chart__threshold"
+              [attr.x1]="plot.left"
+              [attr.x2]="plot.right"
+              [attr.y1]="thresholdY"
+              [attr.y2]="thresholdY"
+            />
+            <text
+              class="admin-chart__tick"
+              text-anchor="end"
+              [attr.x]="plot.left - 4"
+              [attr.y]="plot.top + 4"
+            >
+              100%
+            </text>
+            <text
+              class="admin-chart__tick"
+              text-anchor="end"
+              [attr.x]="plot.left - 4"
+              [attr.y]="thresholdY + 4"
+            >
+              {{ thresholdLabel }}
+            </text>
+            <text
+              class="admin-chart__tick"
+              text-anchor="end"
+              [attr.x]="plot.left - 4"
+              [attr.y]="plot.bottom"
+            >
+              0%
+            </text>
+            <text
+              class="admin-chart__tick"
+              text-anchor="start"
+              [attr.x]="plot.left"
+              [attr.y]="plot.bottom + 14"
+            >
+              1
+            </text>
+            <text
+              class="admin-chart__tick"
+              text-anchor="end"
+              [attr.x]="x.lastDayX"
+              [attr.y]="plot.bottom + 14"
+            >
+              {{ x.lastDay }}
+            </text>
+            <polyline class="admin-chart__line" [attr.points]="chart.line" />
+            @if (chart.last; as last) {
+              <circle class="admin-chart__dot" r="3" [attr.cx]="last.x" [attr.cy]="last.y" />
+            }
+          </svg>
+          <table class="zc-table zc-visually-hidden">
+            <caption>
+              {{
+                chart.label
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Horário</th>
+                <th scope="col">Valor</th>
+                <th scope="col">% do limite</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of chart.rows; track $index) {
+                <tr>
+                  <td>{{ row.time }}</td>
+                  <td>{{ row.value }}</td>
+                  <td>{{ row.percent }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p class="zc-muted">Sem medições.</p>
+        }
+      </section>
+    }
+  </div>
+}

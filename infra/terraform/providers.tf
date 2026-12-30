@@ -36,4 +36,8 @@ provider "aws" {
 # Token lido de CLOUDFLARE_API_TOKEN (permissão Zone:DNS:Edit só em zerocast.dev).
 provider "cloudflare" {}
 
+# Token lido de VERCEL_API_TOKEN (token pessoal da conta Hobby, carregado só na sessão do apply).
+# Fica fora do SSM e do CI: o CI só roda validate, que não autentica (ADR 0018).
+provider "vercel" {}
+
 data "aws_caller_identity" "current" {}

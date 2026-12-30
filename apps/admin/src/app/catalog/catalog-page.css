@@ -1,0 +1,31 @@
+.admin-catalog__list {
+  display: grid;
+  gap: var(--zc-space-2);
+  margin: 0 0 var(--zc-space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.admin-catalog__list [aria-current='true'] {
+  font-weight: 600;
+}
+
+.admin-card {
+  max-width: 40rem;
+}
+
+.admin-card h2 {
+  margin-block: 0 var(--zc-space-3);
+  font-size: 1.125rem;
+}
+
+/* O Design System estiliza `.zc-field input`; a sinopse usa o mesmo visual. */
+.zc-field textarea {
+  padding: var(--zc-space-2) var(--zc-space-3);
+  border: 1px solid var(--zc-color-text-muted);
+  border-radius: var(--zc-radius);
+  background: var(--zc-color-surface);
+  color: var(--zc-color-text);
+  font: inherit;
+  resize: vertical;
+}

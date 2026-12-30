@@ -1,0 +1,89 @@
+<h1>Fila</h1>
+<p><a routerLink="/fila">Voltar para a fila</a></p>
+
+@if (loading()) {
+  <p class="zc-loading" role="status" aria-busy="true">
+    <span class="zc-spinner" aria-hidden="true"></span>
+    <span class="zc-visually-hidden">Carregando…</span>
+  </p>
+} @else if (notFound()) {
+  <p>{{ notFoundMessage }}</p>
+} @else {
+  @if (loadError(); as message) {
+    <p role="alert">{{ message }}</p>
+    <button type="button" class="zc-button" (click)="retry()">Tentar novamente</button>
+  }
+  @if (run(); as run) {
+    <section aria-labelledby="xray-title">
+      <h2 id="xray-title">{{ title() }}</h2>
+      <p>Conta: {{ run.accountEmail }}</p>
+      <p aria-live="polite">Estado: {{ label() }}</p>
+      @if (run.status === 'failed') {
+        <p role="alert" class="zc-form-error">{{ run.error ?? 'A conversão falhou.' }}</p>
+      }
+      <div class="admin-queue__scroll">
+        <table class="zc-table">
+          <caption>
+            Raio-x por qualidade
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Qualidade</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Na fila</th>
+              <th scope="col">Conversão</th>
+              <th scope="col">Tamanho</th>
+              <th scope="col">Segmentos</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of run.renditions; track r.name) {
+              <tr>
+                <th scope="row">{{ r.name }}</th>
+                <td>
+                  <zc-status
+                    [attr.status]="r.status"
+                    [attr.label]="renditionLabels[r.status]"
+                  ></zc-status>
+                  @if (r.error) {
+                    <span class="zc-muted admin-xray__reason">{{ r.error }}</span>
+                  }
+                </td>
+                <td>{{ seconds(r.queuedMs) }}</td>
+                <td>
+                  <!-- Convertendo: o cronômetro corre; ao terminar, fica a duração medida. -->
+                  @if (r.status === 'processing' && r.startedAt) {
+                    <zc-status status="processing" [attr.started-at]="r.startedAt"></zc-status>
+                    <span class="zc-visually-hidden">{{ runningText }}</span>
+                  } @else {
+                    {{ seconds(r.durationMs) }}
+                  }
+                </td>
+                <td>{{ size(r.outputBytes) }}</td>
+                <td>{{ r.segmentCount ?? empty }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <ol class="admin-xray__timeline" aria-label="Linha do tempo">
+        @for (step of steps(); track step) {
+          <li>{{ step }}</li>
+        }
+      </ol>
+      @if (total(); as total) {
+        <p>Tempo total: {{ total }}</p>
+      }
+      @if (active()) {
+        <p>
+          Tempo total:
+          <zc-status [attr.status]="run.status" [attr.started-at]="run.createdAt"></zc-status>
+          <span class="zc-visually-hidden">{{ runningText }}</span>
+        </p>
+      }
+      @if (run.status === 'ready' && run.expired) {
+        <p class="zc-muted">{{ expiredNotice }}</p>
+      }
+    </section>
+  }
+}

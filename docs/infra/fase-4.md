@@ -1,6 +1,6 @@
 # Infraestrutura da fase 4: guia passo a passo
 
-Este guia reúne o que precisa ser feito à mão na fase 4. Por enquanto só tem a seção da 4a (clipes novos da demonstração); as seções da 4b entram depois, quando a 4b for planejada.
+Este guia reúne o que precisa ser feito à mão na fase 4: a seção da [4a](#4a-clipes-novos) (clipes novos da demonstração) e a da [4b](#4b-painel-admin-modo-demonstração-e-cookie-só-no-host-da-api) (painel admin na Vercel, CORS da API e cookie de sessão só no host da API).
 
 Segredos (chaves, tokens) **nunca** vão para arquivo versionado nem para o chat. Onde for preciso digitar credencial, digite você mesmo no terminal.
 
@@ -89,3 +89,147 @@ O pôster fica em cache por até 1 dia (`public, max-age=86400`); se reenviar um
 ### Os clipes antigos ficam no R2
 
 **Não apague** `demo/sources/big-buck-bunny-clip.mp4`, `demo/sources/sintel-clip.mp4` nem `demo/sources/tears-of-steel-clip.mp4`. Os clipes antigos foram aposentados (não aceitam run novo), mas o histórico de conversões continua exibindo os runs feitos com eles, usando os pôsteres dos filmes do catálogo, e um run em andamento no momento do deploy ainda pode precisar da fonte.
+
+---
+
+## 4b: painel admin, modo demonstração e cookie só no host da API
+
+A 4b põe no ar o painel admin em Angular (`admin.zerocast.dev`, SPA estática na Vercel Hobby), o modo demonstração self-service e o `zc_session` só no host da API. O porquê está na spec (`docs/superpowers/specs/2026-12-29-zerocast-fase-4-design.md`, §5 a §7) e nos ADRs [0018](../adr/0018-admin-como-spa-estatica-e-canal-por-polling.md) e [0019](../adr/0019-cookie-de-sessao-so-no-host-da-api.md).
+
+O que o Terraform cria ou altera (`infra/terraform/admin.tf` e `lambda.tf`):
+
+| Recurso | O quê |
+|---|---|
+| `vercel_project.admin` | Projeto `zerocast-admin` na conta pessoal da Vercel, ligado ao repositório `IgorLAP/zerocast` (branch de produção `main`), com `root_directory = "apps/admin"`, sem framework, build `pnpm nx build admin` e saída `dist/browser` (os mesmos do `apps/admin/vercel.json`, que traz também o rewrite da SPA e os cabeçalhos). |
+| `vercel_project_domain.admin` | Domínio `admin.zerocast.dev` no projeto. |
+| `cloudflare_dns_record.admin` | CNAME `admin` → alvo recomendado pela Vercel para o projeto (lido pelo data source `vercel_domain_config`), em *DNS only*. |
+| `aws_lambda_function.api` (alteração) | `CORS_ORIGINS = "https://zerocast.dev,https://admin.zerocast.dev"`. |
+
+Projeto, domínio e DNS nascem e morrem juntos no mesmo `apply`, então o CNAME nunca sobra apontando para um projeto apagado. O projeto do site (`zerocast-web`) continua fora do Terraform.
+
+**Token da Vercel:** fica só na sessão do terminal do `apply`, como o `CLOUDFLARE_API_TOKEN`. Não vai para o SSM nem para o CI (desvio da spec §7, registrado no ADR 0018): o CI só roda `terraform validate`, que não autentica.
+
+> **Daqui em diante, todo `terraform plan` ou `apply`, de qualquer fase, precisa de `VERCEL_API_TOKEN` na sessão**, porque o provider `vercel` faz o refresh do projeto do admin e lê o data source do domínio a cada execução. Sem o token, o `plan` falha. As receitas de sessão das fases 2 e 3 já mencionam isso.
+
+> **Ordem:** merge primeiro (passo 1), depois o `apply` (passos 2 e 3). A API com o cookie novo e as rotas admin entra no ar pelo deploy normal; o `apply` só acrescenta o admin ao `CORS_ORIGINS` e cria o projeto, o domínio e o DNS. Entre o merge e o `apply`, o link "Abrir o painel admin" da `/conta` aponta para um endereço que ainda não existe; faça os passos 2 e 3 logo depois do merge.
+
+Resumo do estado:
+
+| Passo | Quem | Estado |
+|---|---|---|
+| 1. Merge do PR e deploy | Igor | pendente |
+| 2. Token da Vercel e sessão do terminal | Igor | pendente |
+| 3. `terraform plan` e `apply` | Igor | pendente |
+| 4. Conferir `https://admin.zerocast.dev` | Igor | pendente |
+| 5. Conferir o `zc_session` só em `api.zerocast.dev` | Igor | pendente |
+
+### Passo 1. Merge do PR e deploy
+
+1. Faça o merge do PR da 4b na `main`.
+2. O CI roda na `main` e, se passar, dispara o workflow **Deploy da API**: publica a API com o cookie novo (`zc_session` sem `Domain`) e as rotas `/admin/*` e `/me/demo-admin`, e roda o seed, que agora preserva os campos editoriais dos filmes já existentes. A 4b não tem migração nova.
+3. A Vercel publica o site (`zerocast-web`) sozinha, como em todo push na `main`. Não há variável nova no site: o `NEXT_PUBLIC_ADMIN_URL` é opcional e, sem ele, vale `https://admin.zerocast.dev`.
+4. Fumaça: `curl.exe -i https://api.zerocast.dev/films` responde 200 e `curl.exe -i https://api.zerocast.dev/admin/overview` responde 401 (sem sessão).
+
+### Passo 2. Token da Vercel e sessão do terminal
+
+1. Em https://vercel.com/account/settings/tokens, crie um token:
+   - **Token Name:** `zerocast-terraform`;
+   - **Scope:** a conta pessoal (a mesma do `zerocast-web`);
+   - **Expiration:** curta (por exemplo, 7 dias). O token só é usado no `apply`; para o próximo, crie outro.
+
+   Copie o valor uma vez e não o guarde em arquivo.
+2. A conta da Vercel já tem o app do GitHub com acesso ao `IgorLAP/zerocast` (usado pelo `zerocast-web`); o projeto novo usa o mesmo. Se o `apply` falhar ao ligar o repositório, confira em **GitHub → Settings → Applications → Vercel** que o repositório está liberado.
+3. No PowerShell, na raiz do repositório, prepare a sessão (as variáveis somem ao fechar o terminal; cada `Read-Host -AsSecureString` pede o valor sem mostrá-lo):
+
+```powershell
+Set-Location infra/terraform
+function Read-Secret($prompt) { [System.Net.NetworkCredential]::new('', (Read-Host $prompt -AsSecureString)).Password }
+$env:AWS_ACCESS_KEY_ID     = Read-Secret 'R2 Access Key ID (estado do Terraform)'
+$env:AWS_SECRET_ACCESS_KEY = Read-Secret 'R2 Secret Access Key (estado do Terraform)'
+$env:CLOUDFLARE_API_TOKEN  = Read-Secret 'Cloudflare API token (DNS)'
+$env:VERCEL_API_TOKEN      = Read-Secret 'Vercel API token'
+aws sso login --profile zerocast
+$env:TF_VAR_origin_secret = (aws ssm get-parameter --profile zerocast --region sa-east-1 `
+  --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text).Trim()
+```
+
+   O `VERCEL_API_TOKEN` passa a ser exigido em todo `plan`/`apply` depois deste (também nos guias das fases 2 e 3); crie um token novo quando o anterior tiver expirado.
+
+   As credenciais do R2 são as do **estado** (bucket `zerocast-tfstate`, fase 2, passo 3) e o token do Cloudflare é o `zerocast-terraform-dns` (ampliado na fase 3, passo 2.2), que já tem `Zone → DNS → Edit` em `zerocast.dev`, o bastante para o CNAME novo. O `.Trim()` tira o fim de linha do `aws.exe`; sem ele, o Terraform recusa o `origin_secret` (precisa ter exatamente 64 caracteres hexadecimais).
+
+### Passo 3. `terraform plan` e `apply`
+
+O provider `vercel/vercel` é novo, então o `init` precisa rodar de novo para baixá-lo (a versão está fixada no `.terraform.lock.hcl`):
+
+```powershell
+terraform init "-backend-config=backend.hcl"
+terraform plan "-out=fase-4b.tfplan"
+terraform apply fase-4b.tfplan
+Remove-Item fase-4b.tfplan   # o plano salvo contém o origin_secret em claro
+```
+
+O `plan` deve mostrar **3 criações e 1 alteração, nada destruído**:
+
+- criação de `vercel_project.admin`, `vercel_project_domain.admin` e `cloudflare_dns_record.admin` (o conteúdo do CNAME aparece como `(known after apply)`, porque o data source `vercel_domain_config` só é lido depois de o domínio entrar no projeto);
+- alteração no lugar de `aws_lambda_function.api`: só o `CORS_ORIGINS`, que ganha `,https://admin.zerocast.dev`.
+
+Se aparecer um `destroy` ou `replace`, não aplique: pare e revise o plano.
+
+O aviso **"Configuration conflict detected"** do provedor da AWS continua aparecendo e é esperado (perfil explícito × credenciais do R2 na sessão; veja `docs/infra/fase-2.md`, passo 4.1).
+
+**Se falhar** (com a sessão do passo 2 ainda aberta): se o CNAME recomendado vier vazio no primeiro `apply` (o registro `admin` sem conteúdo, ou o `apply` acusando valor vazio), rode de novo `terraform plan "-out=fase-4b.tfplan"`, `terraform apply fase-4b.tfplan` e `Remove-Item fase-4b.tfplan`, já com o domínio no projeto; se o domínio pedir verificação por TXT, siga o que o painel da Vercel indicar em **zerocast-admin → Settings → Domains**.
+
+Depois do `apply`:
+
+1. Na Vercel, abra **zerocast-admin → Settings → Domains**: `admin.zerocast.dev` deve aparecer como **Valid Configuration** (a emissão do certificado leva alguns minutos). Confira que o valor do CNAME mostrado lá é o mesmo do registro `admin` no Cloudflare (**DNS → Records**, *DNS only*).
+2. Criar o projeto pela API não dispara deploy. Em **zerocast-admin → Deployments**, crie o primeiro deploy a partir da `main` (**Create Deployment**, branch `main`); daí em diante, cada push na `main` publica sozinho. O build deve terminar com `pnpm nx build admin` e a saída em `apps/admin/dist/browser`.
+3. Limpe a sessão: `Remove-Item Env:VERCEL_API_TOKEN, Env:CLOUDFLARE_API_TOKEN, Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:TF_VAR_origin_secret` (ou feche o terminal). Se não for mais usar o token da Vercel, revogue-o na mesma página em que o criou.
+
+### Passo 4. Conferir `https://admin.zerocast.dev`
+
+1. Cabeçalhos:
+
+```powershell
+curl.exe -I https://admin.zerocast.dev/
+curl.exe -I https://admin.zerocast.dev/fila   # rota interna da SPA: 200 pelo rewrite para /index.html
+```
+
+   Esperado nos dois: `200`, `content-security-policy` igual à do `apps/admin/vercel.json` (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; ... connect-src https://api.zerocast.dev; ... frame-ancestors 'none'; ...`), `referrer-policy: strict-origin-when-cross-origin` e `x-content-type-options: nosniff`.
+
+2. CORS da API para o admin:
+
+```powershell
+curl.exe -s -o NUL -D - -X OPTIONS https://api.zerocast.dev/me -H "Origin: https://admin.zerocast.dev" -H "Access-Control-Request-Method: GET"
+```
+
+   Esperado: `access-control-allow-origin: https://admin.zerocast.dev` e `access-control-allow-credentials: true`.
+
+3. Login pelo Next: numa janela anônima, abra `https://admin.zerocast.dev`. Sem sessão, ele redireciona para `https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev%2F`; depois de entrar, volta para o admin. Um link direto (ex.: `https://admin.zerocast.dev/fila`) leva o caminho no `next` e volta para a mesma tela.
+4. Modo demonstração: com uma conta de papel `user` e e-mail confirmado, o admin mostra a tela que explica como ativar, com link para a `/conta`. Na `/conta`, clique em **Ver painel admin (modo demonstração)** e depois em **Abrir o painel admin**. Esperado: a faixa "Modo demonstração: você vê tudo, mas não pode alterar nada.", o consumo do mês e a trava na Visão geral, e o botão **Salvar** do Catálogo (e o **Liberar trava**, que só aparece com a trava ligada) desabilitado com a dica "Ação disponível apenas para o administrador. Este é um modo demonstração.".
+5. Ao vivo: em outra aba, dispare uma conversão em `https://zerocast.dev/pipeline` e veja o run aparecer (em até 30 s) e avançar na aba **Fila** do admin. Na fila, o e-mail das outras contas aparece mascarado (`r*****@gmail.com`) e o próprio, inteiro.
+6. Com a conta do `admin` (`ADMIN_EMAIL`), os botões de escrita ficam habilitados. Ao editar um título no **Catálogo**, o site público leva até ~5 min para mostrar o título novo, pelo `revalidate = 300` do ISR (ADR 0007); a API já responde o valor novo na hora.
+
+### Passo 5. `zc_session` só em `api.zerocast.dev`
+
+O painel **Application → Cookies** do DevTools só lista os cookies da origem da aba aberta, então cada host é conferido na própria aba. Depois de um login novo (saia e entre de novo, para a API regravar os cookies), confira:
+
+1. **API:** abra `https://api.zerocast.dev/me` numa aba nova, abra o DevTools e veja **Application → Cookies → `https://api.zerocast.dev`**: `zc_session` com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure`, `SameSite=Lax`. Outra forma, sem sair do site: em `https://zerocast.dev`, **Network** → requisição `/me` → aba **Cookies**, que mostra o `zc_session` enviado e o seu Domain.
+2. **Site e admin:** com o DevTools aberto na aba de `https://zerocast.dev` e depois na de `https://admin.zerocast.dev`, **Application → Cookies** de cada origem **não** deve listar `zc_session`.
+3. O `zc_logged` continua aparecendo nas três abas, com Domain `.zerocast.dev` (domínio pai).
+
+Se ainda aparecer um `zc_session` com Domain `.zerocast.dev`, ele é o antigo: a API o apaga no próximo login ou renovação de sessão, e o logout apaga os dois.
+
+### Custo do polling (spec §5.4)
+
+O admin é estático (sem função da Vercel); o custo cai nas requisições da Lambda da API e do CloudFront Free, ambos com 1 milhão por mês. Com a aba visível, a Fila e a Visão geral (bloco "Fila agora", que consulta `/admin/overview` no mesmo ciclo) buscam a cada 1,5 s enquanto há run ativo (40 requisições por minuto) e a cada 30 s sem run ativo (2 por minuto). O raio-x de um run busca a cada 1,5 s enquanto o run está ativo e encerra o ciclo quando ele termina ou não existe (404); qualquer outro erro (rede, 5xx) o reagenda em 30 s. Nas três telas, 401 e 403 encerram o ciclo: 401 leva ao login do site, que volta para a mesma tela, e 403 (ex.: a pessoa saiu do modo demonstração na `/conta`) leva a `/ativar`, que busca a sessão de novo. Com a aba oculta, nada é buscado.
+
+- **Pior caso com run ativo:** 20 runs por dia (a cota diária) × ~3 min ativos × 40 req/min ≈ 2.400 req/dia ≈ 72 mil por mês, por aba do admin aberta acompanhando cada run.
+- **Pior caso de um run travado:** um run que falha por tempo fica ativo até 15 min em `queued` (~600 req); uma montagem caída, até a guard horária, cerca de 75 min (~3.000 req). Mesmo com um run assim por dia, são ~90 mil por mês a mais por aba aberta acompanhando.
+- **Ocioso:** 2 req/min por aba aberta e visível sem run ativo, ou ~2.880 por dia (~86 mil por mês) se ficasse aberta e visível o mês inteiro.
+- Somados, e mesmo com algumas abas, ficam bem abaixo de 1 milhão por mês. O raio-x da `/pipeline` do Next, que existe desde a fase 3, faz o mesmo ciclo de 1,5 s para quem disparou o run.
+
+### Conferência manual (checklist do PR)
+
+- **Header sem salto no navegador:** com sessão, recarregue `https://zerocast.dev`; o menu da conta mostra o skeleton e troca para "e-mail · Minha conta · Sair" sem passar por "Entrar". Sem sessão, mostra "Entrar" direto, sem piscar.
+- **Admin visualmente:** as quatro abas (Visão geral, Fila, Consumo, Catálogo), no desktop e no celular, com o tema dos tokens do Design System e o spinner nos carregamentos.
+- **Tempo do job e2e no CI:** o job `e2e` tem `timeout-minutes: 15`; com o admin servido e o spec novo, confira em **Actions** quanto ele leva e se sobra margem.

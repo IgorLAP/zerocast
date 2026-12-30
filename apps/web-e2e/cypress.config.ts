@@ -39,6 +39,8 @@ export default defineConfig({
     specPattern: 'src/e2e/**/*.cy.ts',
     supportFile: 'src/support/e2e.ts',
     video: false,
+    // Deixa o spec do admin carregar o cypress-axe dentro do cy.origin (Cypress.require).
+    experimentalOriginDependencies: true,
     screenshotOnRunFailure: true,
     setupNodeEvents(on) {
       on('task', { lastEmail, lastResetEmail });

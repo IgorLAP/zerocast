@@ -206,6 +206,7 @@ export MSYS_NO_PATHCONV=1   # impede o Git Bash de converter /zerocast/api/... e
 read -rs -p 'R2 Access Key ID: ' AWS_ACCESS_KEY_ID && echo && export AWS_ACCESS_KEY_ID
 read -rs -p 'R2 Secret Access Key: ' AWS_SECRET_ACCESS_KEY && echo && export AWS_SECRET_ACCESS_KEY
 read -rs -p 'Cloudflare API token (DNS): ' CLOUDFLARE_API_TOKEN && echo && export CLOUDFLARE_API_TOKEN
+read -rs -p 'Vercel API token: ' VERCEL_API_TOKEN && echo && export VERCEL_API_TOKEN   # desde a fase 4b (docs/infra/fase-4.md, passo 2 da seção 4b)
 aws sso login --profile zerocast
 export TF_VAR_origin_secret=$(aws ssm get-parameter --profile zerocast --region sa-east-1 \
   --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text | tr -d '\r')

@@ -46,3 +46,5 @@ npm-debug.log
 vitest.config.*.timestamp*
 .vitest
 apps/web-e2e/cypress/screenshots
+
+.angular

@@ -23,7 +23,9 @@ export function LoginForm() {
     try {
       await apiFetch('/auth/login', { method: 'POST', json: { email, password } });
       announceSessionChange();
-      router.push(next);
+      // O admin é outro site: sai do roteador do Next.
+      if (next.startsWith('/')) router.push(next);
+      else window.location.assign(next);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);

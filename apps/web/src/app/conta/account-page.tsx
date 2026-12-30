@@ -4,6 +4,7 @@ import type { Me } from '@zerocast/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
+import { ADMIN_URL } from '../../lib/admin-url';
 import { apiFetch } from '../../lib/api/client';
 import { errorMessage, isUnauthenticated } from '../../lib/error-message';
 import { toastError } from '../../lib/toast';
@@ -21,6 +22,7 @@ export function AccountPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [demoBusy, setDemoBusy] = useState(false);
 
   useEffect(() => {
     if (!hasSessionHint()) {
@@ -42,6 +44,17 @@ export function AccountPage() {
       toastError(e);
     } finally {
       setResending(false);
+    }
+  }
+
+  async function toggleDemoAdmin(method: 'POST' | 'DELETE') {
+    setDemoBusy(true);
+    try {
+      setMe(await apiFetch<Me>('/me/demo-admin', { method }));
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setDemoBusy(false);
     }
   }
 
@@ -69,8 +82,9 @@ export function AccountPage() {
   }
   if (!me) {
     return (
-      <p role="status" aria-busy="true">
-        Carregando…
+      <p className="zc-loading" role="status" aria-busy="true">
+        <span className="zc-spinner" aria-hidden="true" />
+        <span className="zc-visually-hidden">Carregando…</span>
       </p>
     );
   }
@@ -95,6 +109,44 @@ export function AccountPage() {
         </button>
       )}
       {resendMessage && <p role="status">{resendMessage}</p>}
+
+      <h2>Painel admin</h2>
+      {me.role === 'user' ? (
+        <>
+          <p>Veja o painel de operação do zerocast em somente leitura.</p>
+          <button
+            type="button"
+            className="zc-button"
+            onClick={() => toggleDemoAdmin('POST')}
+            disabled={!me.emailConfirmed || demoBusy}
+            aria-busy={demoBusy}
+            aria-describedby={me.emailConfirmed ? undefined : 'demo-admin-hint'}
+          >
+            Ver painel admin (modo demonstração)
+          </button>
+          {!me.emailConfirmed && (
+            <p id="demo-admin-hint" className="zc-muted">
+              Confirme seu e-mail para ver o painel admin.
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="zc-actions">
+          <a href={ADMIN_URL}>Abrir o painel admin</a>
+          {me.role === 'demo_admin' && (
+            <button
+              type="button"
+              className="zc-button zc-button--secondary"
+              onClick={() => toggleDemoAdmin('DELETE')}
+              disabled={demoBusy}
+              aria-busy={demoBusy}
+            >
+              Sair do modo demonstração
+            </button>
+          )}
+        </div>
+      )}
+
       <p>
         <Link href="/pipeline">Ver o pipeline em ação</Link>
       </p>

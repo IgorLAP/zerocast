@@ -1,0 +1,121 @@
+<h1>Catálogo</h1>
+
+@if (loading()) {
+  <p class="zc-loading" role="status" aria-busy="true">
+    <span class="zc-spinner" aria-hidden="true"></span>
+    <span class="zc-visually-hidden">Carregando…</span>
+  </p>
+} @else {
+  @if (loadError(); as message) {
+    <p role="alert">{{ message }}</p>
+    <button type="button" class="zc-button" (click)="load()">Tentar novamente</button>
+  }
+  @if (films(); as list) {
+    @if (list.length === 0) {
+      <p class="zc-muted">Nenhum filme publicado.</p>
+    } @else {
+      <ul class="admin-catalog__list" aria-label="Filmes publicados">
+        @for (film of list; track film.slug) {
+          <li>
+            <button
+              type="button"
+              class="zc-link-button"
+              [attr.aria-current]="selected()?.slug === film.slug ? 'true' : null"
+              (click)="select(film)"
+            >
+              {{ film.title }} ({{ film.year }})
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  }
+
+  @if (selected(); as film) {
+    <section class="admin-card" aria-labelledby="catalog-edit">
+      <h2 id="catalog-edit">Editar “{{ film.title }}”</h2>
+      <!-- O envio (clique ou Enter num campo) passa pelo botão de escrita; o submit nativo nunca segue. -->
+      <form class="zc-form" novalidate (submit)="$event.preventDefault()">
+        <div class="zc-field">
+          <label for="catalog-title">Título</label>
+          <input
+            id="catalog-title"
+            type="text"
+            required
+            maxlength="200"
+            [value]="form().title"
+            [attr.aria-invalid]="errors().title ? 'true' : null"
+            [attr.aria-describedby]="errors().title ? 'catalog-title-error' : null"
+            (input)="update('title', $event)"
+          />
+          @if (errors().title; as error) {
+            <p class="zc-form-error" role="alert" id="catalog-title-error">{{ error }}</p>
+          }
+        </div>
+
+        <div class="zc-field">
+          <label for="catalog-synopsis">Sinopse</label>
+          <textarea
+            id="catalog-synopsis"
+            rows="6"
+            required
+            maxlength="5000"
+            [value]="form().synopsis"
+            [attr.aria-invalid]="errors().synopsis ? 'true' : null"
+            [attr.aria-describedby]="errors().synopsis ? 'catalog-synopsis-error' : null"
+            (input)="update('synopsis', $event)"
+          ></textarea>
+          @if (errors().synopsis; as error) {
+            <p class="zc-form-error" role="alert" id="catalog-synopsis-error">{{ error }}</p>
+          }
+        </div>
+
+        <div class="zc-field">
+          <label for="catalog-year">Ano</label>
+          <input
+            id="catalog-year"
+            type="text"
+            inputmode="numeric"
+            required
+            [value]="form().year"
+            [attr.aria-invalid]="errors().year ? 'true' : null"
+            [attr.aria-describedby]="errors().year ? 'catalog-year-error' : null"
+            (input)="update('year', $event)"
+          />
+          @if (errors().year; as error) {
+            <p class="zc-form-error" role="alert" id="catalog-year-error">{{ error }}</p>
+          }
+        </div>
+
+        <div class="zc-field">
+          <label for="catalog-duration">Duração (segundos)</label>
+          <input
+            id="catalog-duration"
+            type="text"
+            inputmode="numeric"
+            required
+            [value]="form().durationSeconds"
+            [attr.aria-invalid]="errors().durationSeconds ? 'true' : null"
+            [attr.aria-describedby]="errors().durationSeconds ? 'catalog-duration-error' : null"
+            (input)="update('durationSeconds', $event)"
+          />
+          @if (errors().durationSeconds; as error) {
+            <p class="zc-form-error" role="alert" id="catalog-duration-error">{{ error }}</p>
+          }
+        </div>
+
+        @if (apiError(); as message) {
+          <p class="zc-form-error" role="alert">{{ message }}</p>
+        }
+
+        <div>
+          <app-write-button type="submit" (press)="save()">Salvar</app-write-button>
+        </div>
+
+        @if (saved()) {
+          <p class="zc-notice" role="status">Filme salvo.</p>
+        }
+      </form>
+    </section>
+  }
+}

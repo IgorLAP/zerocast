@@ -265,7 +265,7 @@ ffmpeg_layer_zip_path = "C:/Users/<voce>/zerocast-ffmpeg-layer/ffmpeg-layer-arm6
 # worker_reserved_concurrency = 8   # só se a cota do passo 1 exigir menos
 ```
 
-3. Prepare a sessão como na fase 2 (passo 5, item 3): `MSYS_NO_PATHCONV`, credenciais do R2 do **estado** em `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN` (o token ampliado no passo 2.2), `aws sso login --profile zerocast` e `TF_VAR_origin_secret` lido do SSM.
+3. Prepare a sessão como na fase 2 (passo 5, item 3): `MSYS_NO_PATHCONV`, credenciais do R2 do **estado** em `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN` (o token ampliado no passo 2.2), `aws sso login --profile zerocast` e `TF_VAR_origin_secret` lido do SSM. Desde a fase 4b, também `VERCEL_API_TOKEN` (`docs/infra/fase-4.md`, passo 2 da seção 4b), exigido em todo `plan`/`apply`.
 
 4. Rode:
 

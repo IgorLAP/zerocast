@@ -10,7 +10,7 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
-import { SESSION_COOKIE, clearSessionCookies, setSessionCookies } from './session-cookie.js';
+import { clearSessionCookies, sessionTokens, setSessionCookies } from './session-cookie.js';
 import { SessionGuard } from './session.guard.js';
 import type { SessionUser } from './sessions.service.js';
 
@@ -84,9 +84,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    const cookies = req.cookies as Record<string, unknown> | undefined;
-    const token = cookies?.[SESSION_COOKIE];
-    await this.auth.logout(typeof token === 'string' ? token : undefined);
+    // Durante a transição podem vir dois `zc_session` (host e domínio pai): encerra os dois.
+    for (const token of sessionTokens(req.headers.cookie)) await this.auth.logout(token);
     clearSessionCookies(res, this.env);
   }
 }
