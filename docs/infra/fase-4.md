@@ -117,11 +117,11 @@ Resumo do estado:
 
 | Passo | Quem | Estado |
 |---|---|---|
-| 1. Merge do PR e deploy | Igor | pendente |
-| 2. Token da Vercel e sessão do terminal | Igor | pendente |
-| 3. `terraform plan` e `apply` | Igor | pendente |
-| 4. Conferir `https://admin.zerocast.dev` | Igor | pendente |
-| 5. Conferir o `zc_session` só em `api.zerocast.dev` | Igor | pendente |
+| 1. Merge do PR e deploy | Igor | feito em 2026-12-30 |
+| 2. Token da Vercel e sessão do terminal | Igor | feito em 2026-12-30 |
+| 3. `terraform plan` e `apply` | Igor | feito em 2026-12-30 |
+| 4. Conferir `https://admin.zerocast.dev` | Igor | feito em 2026-12-30 |
+| 5. Conferir o `zc_session` só em `api.zerocast.dev` | Igor | feito em 2026-12-30 |
 
 ### Passo 1. Merge do PR e deploy
 
@@ -222,11 +222,11 @@ curl.exe -s -o NUL -D - -X OPTIONS https://api.zerocast.dev/me -H "Origin: https
 
 ### Passo 5. `zc_session` só em `api.zerocast.dev`
 
-O painel **Application → Cookies** do DevTools só lista os cookies da origem da aba aberta, então cada host é conferido na própria aba. Depois de um login novo (saia e entre de novo, para a API regravar os cookies), confira:
+O painel **Application → Cookies** do DevTools (Chrome, Brave) lista os cookies que a página usou, inclusive os das requisições a outros hosts: na aba de `https://zerocast.dev`, o `zc_session` aparece ali porque o site chama `api.zerocast.dev/me`, e isso não indica falha. O que decide é a coluna **Domain** e a requisição que leva o cookie. Depois de um login novo (saia e entre de novo, para a API regravar os cookies), confira:
 
-1. **API:** abra `https://api.zerocast.dev/me` numa aba nova, abra o DevTools e veja **Application → Cookies → `https://api.zerocast.dev`**: `zc_session` com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure`, `SameSite=Lax`. Outra forma, sem sair do site: em `https://zerocast.dev`, **Network** → requisição `/me` → aba **Cookies**, que mostra o `zc_session` enviado e o seu Domain.
-2. **Site e admin:** com o DevTools aberto na aba de `https://zerocast.dev` e depois na de `https://admin.zerocast.dev`, **Application → Cookies** de cada origem **não** deve listar `zc_session`.
-3. O `zc_logged` continua aparecendo nas três abas, com Domain `.zerocast.dev` (domínio pai).
+1. **API:** em **Network**, a requisição `/me` → aba **Cookies** mostra o `zc_session` enviado, com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure` e `SameSite=Lax`, e um só `zc_session` (o antigo, com Domain `.zerocast.dev`, não está mais lá).
+2. **Site:** em **Network**, uma requisição ao próprio site (o documento `zerocast.dev` ou uma `…?_rsc=…` do Next) → aba **Cookies**: em **Request cookies** aparece só o `zc_logged`, sem o `zc_session`.
+3. O `zc_logged` vai nas requisições ao site, à API e ao admin, com Domain `.zerocast.dev` (domínio pai).
 
 Se ainda aparecer um `zc_session` com Domain `.zerocast.dev`, ele é o antigo: a API o apaga no próximo login ou renovação de sessão, e o logout apaga os dois.
 
