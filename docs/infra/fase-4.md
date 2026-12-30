@@ -133,8 +133,9 @@ Resumo do estado:
 ### Passo 2. Token da Vercel e sessão do terminal
 
 1. Em https://vercel.com/account/settings/tokens, crie um token:
-   - **Token Name:** `zerocast-terraform`;
-   - **Scope:** o time Hobby da conta (o mesmo do `zerocast`);
+   - **Token Name:** `zerocast-terraform-full`;
+   - **Scope:** o time Hobby da conta (o mesmo do projeto do site, `zerocast`);
+   - **Permissões:** acesso completo ao time (*Full Access*). Com permissões limitadas, o token lista projetos mas não lê o time, e o provider falha na inicialização com `team_unauthorized - You are not authorized`;
    - **Expiration:** curta (por exemplo, 7 dias). O token só é usado no `apply`; para o próximo, crie outro.
 
    Copie o valor uma vez e não o guarde em arquivo.
