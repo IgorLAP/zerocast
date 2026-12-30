@@ -1,6 +1,6 @@
 # 0020. Revalidação sob demanda do catálogo
 
-Status: proposta (2026-12-30) · Atualiza o [ADR 0007](0007-isr-protege-o-site-da-queda-da-api.md)
+Status: aceita (2026-12-30) · Atualiza o [ADR 0007](0007-isr-protege-o-site-da-queda-da-api.md)
 
 ## Contexto
 

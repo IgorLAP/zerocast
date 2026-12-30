@@ -218,7 +218,7 @@ curl.exe -s -o NUL -D - -X OPTIONS https://api.zerocast.dev/me -H "Origin: https
 3. Login pelo Next: numa janela anônima, abra `https://admin.zerocast.dev`. Sem sessão, ele redireciona para `https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev%2F`; depois de entrar, volta para o admin. Um link direto (ex.: `https://admin.zerocast.dev/fila`) leva o caminho no `next` e volta para a mesma tela.
 4. Modo demonstração: com uma conta de papel `user` e e-mail confirmado, o admin mostra a tela que explica como ativar, com link para a `/conta`. Na `/conta`, clique em **Ver painel admin (modo demonstração)** e depois em **Abrir o painel admin**. Esperado: a faixa "Modo demonstração: você vê tudo, mas não pode alterar nada.", o consumo do mês e a trava na Visão geral, e o botão **Salvar** do Catálogo (e o **Liberar trava**, que só aparece com a trava ligada) desabilitado com a dica "Ação disponível apenas para o administrador. Este é um modo demonstração.".
 5. Ao vivo: em outra aba, dispare uma conversão em `https://zerocast.dev/pipeline` e veja o run aparecer (em até 30 s) e avançar na aba **Fila** do admin. Na fila, o e-mail das outras contas aparece mascarado (`r*****@gmail.com`) e o próprio, inteiro.
-6. Com a conta do `admin` (`ADMIN_EMAIL`), os botões de escrita ficam habilitados. Ao editar um título no **Catálogo**, o site público leva de ~6 a ~11 min para mostrar o título novo (medido em 2026-12-30: ~6 a 8 min): o ISR da página e o cache de dados do `fetch` têm 300 s cada um, em sequência, e o `/films` tem `max-age=60` no CloudFront (ADR 0007; a revalidação sob demanda está no `docs/backlog.md`). A API já responde o valor novo na hora.
+6. Com a conta do `admin` (`ADMIN_EMAIL`), os botões de escrita ficam habilitados. Ao editar um título no **Catálogo**, o site mostra o valor novo já na primeira visita depois de salvar (revalidação sob demanda, [ADR 0020](../adr/0020-revalidacao-sob-demanda-do-catalogo.md)). Se o aviso da API ao site falhar, vale o ISR (até ~11 min: a página e o cache de dados do `fetch` têm 300 s cada um) e o motivo fica no log da API.
 
 ### Passo 5. `zc_session` só em `api.zerocast.dev`
 
@@ -244,3 +244,49 @@ O admin é estático (sem função da Vercel); o custo cai nas requisições da 
 - **Header sem salto no navegador:** com sessão, recarregue `https://zerocast.dev`; o menu da conta mostra o skeleton e troca para "e-mail · Minha conta · Sair" sem passar por "Entrar". Sem sessão, mostra "Entrar" direto, sem piscar.
 - **Admin visualmente:** as quatro abas (Visão geral, Fila, Consumo, Catálogo), no desktop e no celular, com o tema dos tokens do Design System e o spinner nos carregamentos.
 - **Tempo do job e2e no CI:** o job `e2e` tem `timeout-minutes: 15`; com o admin servido e o spec novo, confira em **Actions** quanto ele leva e se sobra margem.
+
+## Revalidação sob demanda do catálogo (ADR 0020)
+
+Depois de gravar um filme (`PATCH /films/:slug` ou `POST /films`), a API chama `POST https://zerocast.dev/api/revalidate` com o cabeçalho `x-revalidate-secret`, e o site expira o cache do catálogo: a primeira visita seguinte já mostra o valor novo. O segredo `REVALIDATE_SECRET` fica em dois lugares, no SSM da API e na Vercel. Não há Terraform: a API já lê tudo em `/zerocast/api/` (e a política IAM cobre o caminho).
+
+> **Ordem:** o segredo vai para o SSM e para a Vercel **antes** do merge. Em produção a API não sobe sem o parâmetro (`REVALIDATE_SECRET: obrigatória em produção`), e o site só lê a variável nova num deploy feito depois de ela existir.
+
+Um comando por vez, no Windows PowerShell 5.1:
+
+1. Gere o segredo sem mostrá-lo (gerador criptográfico pela instância, que existe no 5.1):
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $s = -join ($b | ForEach-Object { '{0:x2}' -f $_ })
+```
+
+2. Grave no SSM:
+
+```powershell
+aws sso login --profile zerocast
+```
+
+```powershell
+aws ssm put-parameter --profile zerocast --region sa-east-1 --name /zerocast/api/REVALIDATE_SECRET --type SecureString --value $s
+```
+
+3. Na Vercel, projeto `zerocast` → **Settings → Environment Variables**: crie `REVALIDATE_SECRET` marcando só **Production** (os previews nunca recebem a chamada da API). Para colar o valor, copie-o para a área de transferência:
+
+```powershell
+$s | Set-Clipboard
+```
+
+   Depois de salvar na Vercel, limpe a área de transferência e a variável:
+
+```powershell
+Set-Clipboard -Value ' '; Remove-Variable s, b
+```
+
+4. Faça o merge. O workflow **Deploy da API** publica a API (que lê o parâmetro na partida a frio) e a Vercel publica o site com a variável.
+
+5. Conferência:
+   - `curl.exe -s -o NUL -w "%{http_code}" -X POST https://zerocast.dev/api/revalidate` responde `401` (sem o segredo);
+   - edite um título no **Catálogo** do admin, recarregue `https://zerocast.dev` uma vez e veja o valor novo; volte o título;
+   - se não aparecer, o log da API mostra o motivo, numa linha `SiteRevalidator` (`Aviso de revalidação ao site respondeu 401.` indica segredos diferentes nos dois lugares). No Git Bash: `MSYS_NO_PATHCONV=1 aws logs tail /aws/lambda/zerocast-api --profile zerocast --region sa-east-1 --since 10m`.
+
+**Rotação:** repita os passos 1 a 3 com um valor novo (no passo 2, acrescente `--overwrite`), depois force uma partida a frio da API (um novo deploy pelo workflow **Deploy da API**, via **Run workflow**) e um redeploy do site na Vercel. Entre os dois, os avisos falham com 401 e o site segue o ISR.
+
