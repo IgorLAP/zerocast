@@ -117,11 +117,11 @@ Resumo do estado:
 
 | Passo | Quem | Estado |
 |---|---|---|
-| 1. Merge do PR e deploy | Igor | pendente |
-| 2. Token da Vercel e sessão do terminal | Igor | pendente |
-| 3. `terraform plan` e `apply` | Igor | pendente |
-| 4. Conferir `https://admin.zerocast.dev` | Igor | pendente |
-| 5. Conferir o `zc_session` só em `api.zerocast.dev` | Igor | pendente |
+| 1. Merge do PR e deploy | Igor | feito em 2026-12-30 |
+| 2. Token da Vercel e sessão do terminal | Igor | feito em 2026-12-30 |
+| 3. `terraform plan` e `apply` | Igor | feito em 2026-12-30 |
+| 4. Conferir `https://admin.zerocast.dev` | Igor | feito em 2026-12-30 |
+| 5. Conferir o `zc_session` só em `api.zerocast.dev` | Igor | feito em 2026-12-30 |
 
 ### Passo 1. Merge do PR e deploy
 
@@ -218,15 +218,15 @@ curl.exe -s -o NUL -D - -X OPTIONS https://api.zerocast.dev/me -H "Origin: https
 3. Login pelo Next: numa janela anônima, abra `https://admin.zerocast.dev`. Sem sessão, ele redireciona para `https://zerocast.dev/entrar?next=https%3A%2F%2Fadmin.zerocast.dev%2F`; depois de entrar, volta para o admin. Um link direto (ex.: `https://admin.zerocast.dev/fila`) leva o caminho no `next` e volta para a mesma tela.
 4. Modo demonstração: com uma conta de papel `user` e e-mail confirmado, o admin mostra a tela que explica como ativar, com link para a `/conta`. Na `/conta`, clique em **Ver painel admin (modo demonstração)** e depois em **Abrir o painel admin**. Esperado: a faixa "Modo demonstração: você vê tudo, mas não pode alterar nada.", o consumo do mês e a trava na Visão geral, e o botão **Salvar** do Catálogo (e o **Liberar trava**, que só aparece com a trava ligada) desabilitado com a dica "Ação disponível apenas para o administrador. Este é um modo demonstração.".
 5. Ao vivo: em outra aba, dispare uma conversão em `https://zerocast.dev/pipeline` e veja o run aparecer (em até 30 s) e avançar na aba **Fila** do admin. Na fila, o e-mail das outras contas aparece mascarado (`r*****@gmail.com`) e o próprio, inteiro.
-6. Com a conta do `admin` (`ADMIN_EMAIL`), os botões de escrita ficam habilitados. Ao editar um título no **Catálogo**, o site público leva até ~5 min para mostrar o título novo, pelo `revalidate = 300` do ISR (ADR 0007); a API já responde o valor novo na hora.
+6. Com a conta do `admin` (`ADMIN_EMAIL`), os botões de escrita ficam habilitados. Ao editar um título no **Catálogo**, o site público leva de ~6 a ~11 min para mostrar o título novo (medido em 2026-12-30: ~6 a 8 min): o ISR da página e o cache de dados do `fetch` têm 300 s cada um, em sequência, e o `/films` tem `max-age=60` no CloudFront (ADR 0007; a revalidação sob demanda está no `docs/backlog.md`). A API já responde o valor novo na hora.
 
 ### Passo 5. `zc_session` só em `api.zerocast.dev`
 
-O painel **Application → Cookies** do DevTools só lista os cookies da origem da aba aberta, então cada host é conferido na própria aba. Depois de um login novo (saia e entre de novo, para a API regravar os cookies), confira:
+O painel **Application → Cookies** do DevTools (Chrome, Brave) lista os cookies que a página usou, inclusive os das requisições a outros hosts: na aba de `https://zerocast.dev`, o `zc_session` aparece ali porque o site chama `api.zerocast.dev/me`, e isso não indica falha. O que decide é a coluna **Domain** e a requisição que leva o cookie. Depois de um login novo (saia e entre de novo, para a API regravar os cookies), confira:
 
-1. **API:** abra `https://api.zerocast.dev/me` numa aba nova, abra o DevTools e veja **Application → Cookies → `https://api.zerocast.dev`**: `zc_session` com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure`, `SameSite=Lax`. Outra forma, sem sair do site: em `https://zerocast.dev`, **Network** → requisição `/me` → aba **Cookies**, que mostra o `zc_session` enviado e o seu Domain.
-2. **Site e admin:** com o DevTools aberto na aba de `https://zerocast.dev` e depois na de `https://admin.zerocast.dev`, **Application → Cookies** de cada origem **não** deve listar `zc_session`.
-3. O `zc_logged` continua aparecendo nas três abas, com Domain `.zerocast.dev` (domínio pai).
+1. **API:** em **Network**, a requisição `/me` → aba **Cookies** mostra o `zc_session` enviado, com **Domain** `api.zerocast.dev` (sem ponto na frente), `HttpOnly`, `Secure` e `SameSite=Lax`, e um só `zc_session` (o antigo, com Domain `.zerocast.dev`, não está mais lá).
+2. **Site:** em **Network**, uma requisição ao próprio site (o documento `zerocast.dev` ou uma `…?_rsc=…` do Next) → aba **Cookies**: em **Request cookies** aparece só o `zc_logged`, sem o `zc_session`.
+3. O `zc_logged` vai nas requisições ao site, à API e ao admin, com Domain `.zerocast.dev` (domínio pai).
 
 Se ainda aparecer um `zc_session` com Domain `.zerocast.dev`, ele é o antigo: a API o apaga no próximo login ou renovação de sessão, e o logout apaga os dois.
 
