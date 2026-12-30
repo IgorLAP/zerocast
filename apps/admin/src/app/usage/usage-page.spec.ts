@@ -82,7 +82,10 @@ describe('UsagePage', () => {
 
     const table = screen.getByRole('table', { name: 'Requisições da Lambda' });
     expect(table.classList).toContain('zc-table');
-    expect(table.classList).toContain('zc-visually-hidden');
+    // O visually-hidden fica num contêiner: na própria tabela, o width: 100% do .zc-table
+    // vence o width: 1px e a tabela (que ignora overflow) gera rolagem horizontal.
+    expect(table.classList).not.toContain('zc-visually-hidden');
+    expect(table.parentElement?.classList).toContain('zc-visually-hidden');
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(4);
     expect(rows.at(-1)?.textContent).toContain('120.000');

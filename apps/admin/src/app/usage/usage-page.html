@@ -79,29 +79,31 @@
               <circle class="admin-chart__dot" r="3" [attr.cx]="last.x" [attr.cy]="last.y" />
             }
           </svg>
-          <table class="zc-table zc-visually-hidden">
-            <caption>
-              {{
-                chart.label
-              }}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Horário</th>
-                <th scope="col">Valor</th>
-                <th scope="col">% do limite</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of chart.rows; track $index) {
+          <div class="zc-visually-hidden">
+            <table class="zc-table">
+              <caption>
+                {{
+                  chart.label
+                }}
+              </caption>
+              <thead>
                 <tr>
-                  <td>{{ row.time }}</td>
-                  <td>{{ row.value }}</td>
-                  <td>{{ row.percent }}</td>
+                  <th scope="col">Horário</th>
+                  <th scope="col">Valor</th>
+                  <th scope="col">% do limite</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (row of chart.rows; track $index) {
+                  <tr>
+                    <td>{{ row.time }}</td>
+                    <td>{{ row.value }}</td>
+                    <td>{{ row.percent }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         } @else {
           <p class="zc-muted">Sem medições.</p>
         }
