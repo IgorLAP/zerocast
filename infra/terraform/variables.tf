@@ -15,7 +15,7 @@ variable "cloudflare_zone_id" {
 }
 
 variable "vercel_team" {
-  description = "ID do time da Vercel (Hobby) dono dos projetos: painel da Vercel > Settings > General > Team ID."
+  description = "ID do time da Vercel (Hobby) dono dos projetos: painel da Vercel > Settings > Team Basics > Team ID."
   type        = string
 
   validation {

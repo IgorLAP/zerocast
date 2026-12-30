@@ -153,7 +153,7 @@ $env:TF_VAR_origin_secret = (aws ssm get-parameter --profile zerocast --region s
   --name /zerocast/api/ORIGIN_SECRET --with-decryption --query Parameter.Value --output text).Trim()
 ```
 
-   O token com escopo de time só funciona quando a requisição informa o time; sem ele, a API responde `forbidden` (no primeiro `apply` da 4b, "You don't have permission to create the project"). Por isso o provider recebe o time pela variável `vercel_team`: copie o **Team ID** (começa com `team_`) de **vercel.com → Settings → General** e acrescente ao `infra/terraform/terraform.tfvars` a linha `vercel_team = "team_..."` (o arquivo é ignorado pelo git; veja o `terraform.tfvars.example`). Para conferir o token com o time antes do `plan`:
+   O token com escopo de time só funciona quando a requisição informa o time; sem ele, a API responde `forbidden` (no primeiro `apply` da 4b, "You don't have permission to create the project"). Por isso o provider recebe o time pela variável `vercel_team`: copie o **Team ID** (começa com `team_`) de **vercel.com → Settings → Team Basics** e acrescente ao `infra/terraform/terraform.tfvars` a linha `vercel_team = "team_..."` (o arquivo é ignorado pelo git; veja o `terraform.tfvars.example`). Para conferir o token com o time antes do `plan`:
 
 ```powershell
 $team = Read-Host 'Team ID'
